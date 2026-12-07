@@ -407,6 +407,56 @@ main { padding: 16px 14px 40px; max-width: 1080px; margin: 0 auto; }
   .summary-cards { grid-template-columns: repeat(4, 1fr); }
 }
 
+/* ===== تحسين بصري: ألوان أقوى وملخص مرئي ===== */
+.appbar {
+  background: linear-gradient(135deg, #0b4f4a 0%, #0e7490 55%, #1d4ed8 100%);
+  color: #fff;
+  box-shadow: 0 6px 24px rgba(11, 79, 74, .28);
+}
+.appbar h1 { font-size: 18px; }
+.appbar .ghost-btn { color: #fff; border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); }
+
+.hero { background: linear-gradient(160deg, #ffffff, #eef7f9); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+.hero h2 { font-size: 21px; line-height: 1.45; }
+
+.big-action { border-radius: 20px; }
+.big-action.primary {
+  background: linear-gradient(135deg, #0f766e, #0e7490 60%, #1d4ed8);
+  border: none;
+  color: #fff;
+  box-shadow: 0 10px 26px rgba(13, 116, 144, .30);
+}
+
+.summary-card { border-radius: 18px; box-shadow: 0 4px 18px rgba(15, 31, 46, .08); }
+.summary-card.hero-card {
+  background: linear-gradient(135deg, #0b4f4a, #0e7490 60%, #1d4ed8);
+  color: #fff;
+  border: none;
+}
+.summary-card.hero-card .k, .summary-card.hero-card .s { color: rgba(255, 255, 255, .88); }
+.summary-card.hero-card .v { color: #fff; font-size: 40px; }
+
+.col-bars { display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: minmax(88px, 36%) 1fr 44px; align-items: center; gap: 10px; }
+.bar-label { font-size: 13px; color: var(--ink-soft); }
+.bar-track { background: #eef2f6; border-radius: 999px; height: 12px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0f766e, #0e7490 60%, #1d4ed8); }
+.bar-val { font-size: 13px; font-weight: 700; color: var(--brand-dark); text-align: left; }
+
+.rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 10px; background: #eef2f6; font-weight: 800; font-size: 14px; }
+.rank-badge.rank-top { background: linear-gradient(135deg, #fde68a, #f59e0b); color: #5b3a00; box-shadow: 0 3px 10px rgba(245, 158, 11, .35); font-size: 16px; }
+.rank-badge.rank-2 { background: linear-gradient(135deg, #e5e7eb, #9ca3af); color: #1f2937; }
+.rank-badge.rank-3 { background: linear-gradient(135deg, #fbd7b5, #c2762f); color: #3b1f06; }
+tr.top-row .avg-cell { color: var(--brand-dark); font-weight: 800; }
+
+.btn.primary { background: linear-gradient(135deg, #0f766e, #0e7490); }
+.btn.share-btn {
+  background: linear-gradient(135deg, #25d366, #128c7e);
+  color: #fff;
+  border: none;
+  box-shadow: 0 8px 20px rgba(18, 140, 126, .28);
+}
+
 </style>
 </head>
 <body>
@@ -558,6 +608,11 @@ main { padding: 16px 14px 40px; max-width: 1080px; margin: 0 auto; }
       <div id="weights-grid" class="weights-grid"></div>
     </div>
 
+    <div class="card bars-card">
+      <div class="card-head"><h3>متوسط كل معيار</h3></div>
+      <div id="col-bars" class="col-bars"></div>
+    </div>
+
     <div class="table-wrap">
       <table id="results-table" class="data-table results-table"></table>
     </div>
@@ -570,6 +625,10 @@ main { padding: 16px 14px 40px; max-width: 1080px; margin: 0 auto; }
       <button id="btn-export-pdf" class="btn secondary" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         تصدير PDF
+      </button>
+      <button id="btn-share" class="btn share-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        مشاركة على واتساب
       </button>
       <button id="btn-save-sheet" class="btn ghost" type="button">حفظ في الكشوف السابقة</button>
     </div>
@@ -1242,6 +1301,17 @@ function renderResults() {
     '<div class="summary-card"><div class="k">الأعلى تقييمًا</div><div class="v">' + (top ? fmt(top.score, 2) : '—') + '</div><div class="s">' + esc(top ? (top.name || 'بدون اسم') : 'لا يوجد') + '</div></div>'
   ].join('');
 
+  // رسوم متوسط كل معيار
+  const bars = $('#col-bars');
+  if (bars) {
+    bars.innerHTML = stats.colStats.map((c) => {
+      const pct = Math.max(0, Math.min(100, (c.avg / sheet.maxScore) * 100));
+      return '<div class="bar-row"><span class="bar-label">' + esc(c.title) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + pct.toFixed(1) + '%"></span></span>' +
+        '<span class="bar-val">' + fmt(c.avg) + '</span></div>';
+    }).join('');
+  }
+
   // الأوزان
   $('#toggle-weighted').checked = state.weighted;
   $('#weights-grid').innerHTML = sheet.columns.map((c) =>
@@ -1256,7 +1326,9 @@ function renderResults() {
 
   const body = stats.people.map((p, i) => {
     const cells = p.values.map((v) => '<td>' + (v == null ? '<span class="muted">—</span>' : fmt(v)) + '</td>').join('');
-    return '<tr><td class="rank">' + (i + 1) + '</td><td class="name-col">' + esc(p.name || 'بدون اسم') + '</td>' +
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+    const badge = '<span class="rank-badge' + (i < 3 ? ' rank-top rank-' + (i + 1) : '') + '">' + (medal || (i + 1)) + '</span>';
+    return '<tr' + (i < 3 ? ' class="top-row"' : '') + '><td class="rank">' + badge + '</td><td class="name-col">' + esc(p.name || 'بدون اسم') + '</td>' +
       cells + '<td class="avg-cell">' + fmt(p.score) + '</td></tr>';
   }).join('');
 
@@ -1511,38 +1583,80 @@ function buildPdfDom() {
   return stage.firstElementChild;
 }
 
+const APP_URL = 'https://arihnotes.github.io/taqyeem-analyzer/';
+
+async function makePdfBlob() {
+  const sheet = state.sheet;
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const node = buildPdfDom();
+  const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', logging: false });
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+  const pageW = 210, pageH = 297;
+  const imgW = pageW;
+  const imgH = (canvas.height * imgW) / canvas.width;
+  const img = canvas.toDataURL('image/jpeg', 0.94);
+  let posY = 0;
+  pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
+  let remaining = imgH - pageH;
+  while (remaining > 1) {
+    posY -= pageH;
+    pdf.addPage();
+    pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
+    remaining -= pageH;
+  }
+  $('#pdf-stage').innerHTML = '';
+  return { blob: pdf.output('blob'), name: safeName(sheet.name) + '.pdf' };
+}
+
 async function exportPdf() {
   const sheet = state.sheet;
   if (!sheet) return;
   const btn = $('#btn-export-pdf');
   btn.disabled = true;
   try {
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const node = buildPdfDom();
-    const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', logging: false });
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
-    const pageW = 210, pageH = 297;
-    const imgW = pageW;
-    const imgH = (canvas.height * imgW) / canvas.width;
-    const img = canvas.toDataURL('image/jpeg', 0.94);
-    let posY = 0;
-    pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
-    let remaining = imgH - pageH;
-    while (remaining > 1) {
-      posY -= pageH;
-      pdf.addPage();
-      pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
-      remaining -= pageH;
-    }
-    downloadBlob(pdf.output('blob'), safeName(sheet.name) + '.pdf');
-    $('#pdf-stage').innerHTML = '';
+    const out = await makePdfBlob();
+    downloadBlob(out.blob, out.name);
     toast('تم تنزيل ملف PDF');
   } catch (err) {
     console.error(err);
     toast('تعذّر تصدير PDF: ' + (err && err.message ? err.message : err), 4000);
   } finally {
     btn.disabled = false;
+  }
+}
+
+/* ================= مشاركة النتائج ================= */
+
+async function shareResults() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  const btn = $('#btn-share');
+  if (btn) btn.disabled = true;
+  try {
+    const stats = computeStats(sheet, state.weighted);
+    const headline = 'تحليل ' + (sheet.name || 'كشف التقييمات') + ' — المتوسط العام ' + fmt(stats.overall) + ' من ' + sheet.maxScore + '\n' + APP_URL;
+    let out = null;
+    try { out = await makePdfBlob(); } catch (e) { console.error(e); }
+    const file = out ? new File([out.blob], out.name, { type: 'application/pdf' }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      await navigator.share({ files: [file], title: sheet.name || 'كشف التقييمات', text: headline });
+      toast('اختاري واتساب من قائمة المشاركة');
+    } else if (navigator.share) {
+      await navigator.share({ title: sheet.name || 'كشف التقييمات', text: headline });
+      toast('اختاري واتساب من قائمة المشاركة');
+    } else if (file) {
+      downloadBlob(out.blob, out.name);
+      toast('جهازك مش بيدعم المشاركة المباشرة، نزّلنا لك ملف PDF تبعته بنفسك', 4200);
+    } else {
+      toast('تعذّرت المشاركة', 4000);
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    console.error(err);
+    toast('تعذّرت المشاركة: ' + (err && err.message ? err.message : err), 4200);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -1740,6 +1854,8 @@ function bind() {
 
   $('#btn-export-xlsx').addEventListener('click', exportXlsx);
   $('#btn-export-pdf').addEventListener('click', exportPdf);
+  const shareBtn = $('#btn-share');
+  if (shareBtn) shareBtn.addEventListener('click', shareResults);
   $('#btn-save-sheet').addEventListener('click', saveCurrentSheet);
 
   $('#history-list').addEventListener('click', (e) => {
