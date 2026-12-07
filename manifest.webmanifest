@@ -1,0 +1,11 @@
+{
+  "name": "محلل كشوف التقييمات",
+  "short_name": "كشوف التقييمات",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7fa",
+  "theme_color": "#0e7490",
+  "icons": []
+}
