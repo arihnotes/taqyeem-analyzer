@@ -1677,15 +1677,7 @@ async function handleFile(file) {
         wide = probe.bands.length * Math.max(0, maxXs - 1) > 120;
       }
     } catch (e) { /* نكمّل بالمسار العادي */ }
-    if (wide) {
-      const oldMax = CFG.maxDim;
-      try {
-        CFG.maxDim = 2600;
-        const pre2 = preprocess(img);
-        work = deskew(pre2.canvas).canvas;
-      } catch (e) { wide = false; }
-      CFG.maxDim = oldMax;
-    }
+
     state.canvas = work;
     state.words = null;
     state.sourceImage = work.toDataURL('image/png');
@@ -1695,17 +1687,14 @@ async function handleFile(file) {
     setStep(2, 'جاري قراءة خانات الجدول…');
 
     ocrProgress = null;
-    let grid;
     if (wide) {
-      setStep(2, 'جاري قراءة الكشف الواسع…');
-      grid = await analyzeWide(work, (done, total) => {
-        setProgress(12 + (done / Math.max(1, total)) * 70);
-      });
-    } else {
-      grid = await analyzeWithGrid(work, (done, total) => {
-        setProgress(12 + (done / Math.max(1, total)) * 70);
-      });
+      toast('الكشف ده كبير على قراءة واحدة (أكتر من 120 خانة). صوّري كل جزء في صورة لوحده — قريب هينفع ترفعي أكتر من صورة وأدمجهم في جدول واحد.', 7000);
+      showScreen('home');
+      return;
     }
+    let grid = await analyzeWithGrid(work, (done, total) => {
+      setProgress(12 + (done / Math.max(1, total)) * 70);
+    });
 
     if (!grid.ok) {
       setStep(2, 'جاري قراءة النص كامل…');
