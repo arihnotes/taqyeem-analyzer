@@ -1,11 +1,14 @@
 {
   "name": "محلل كشوف التقييمات",
   "short_name": "كشوف التقييمات",
+  "description": "قراءة كشوف التقييمات من صورة، حساب المتوسطات، وتصدير Excel و PDF. كل المعالجة على الجهاز.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f4f7fa",
   "theme_color": "#0e7490",
-  "icons": []
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
 }
