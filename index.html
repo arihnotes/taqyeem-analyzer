@@ -1,0 +1,2159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>محلل كشوف التقييمات</title>
+<meta name="description" content="تحليل كشوف التقييمات بالتصوير: قراءة الأسماء والدرجات، حساب المتوسطات، تصدير Excel و PDF. كل المعالجة على جهازك.">
+<meta name="theme-color" content="#0e7490">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap">
+<style>
+/* ===== خط عربي مضمّن ===== */
+:root {
+  --bg: #f4f7fa;
+  --surface: #ffffff;
+  --ink: #0f1f2e;
+  --ink-soft: #51687d;
+  --line: #dde6ee;
+  --brand: #0e7490;
+  --brand-dark: #0b5a70;
+  --brand-soft: #e6f4f8;
+  --accent: #f59e0b;
+  --warn-bg: #fff7e6;
+  --warn-line: #f0c36d;
+  --warn-ink: #8a5a00;
+  --ok-bg: #e8f7ee;
+  --ok-line: #9ad4b0;
+  --ok-ink: #14663a;
+  --danger: #c0392b;
+  --radius: 16px;
+  --shadow: 0 2px 10px rgba(15, 31, 46, .07), 0 12px 28px rgba(15, 31, 46, .05);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Cairo', 'Segoe UI', 'Noto Sans Arabic', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-text-size-adjust: 100%;
+}
+
+body { padding-bottom: env(safe-area-inset-bottom); }
+
+h1, h2, h3 { margin: 0; line-height: 1.35; font-weight: 700; }
+p { margin: 0; }
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+.muted { color: var(--ink-soft); }
+.small { font-size: 13px; }
+
+/* ===== الشريط العلوي ===== */
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, var(--brand) 0%, #0f5f78 100%);
+  color: #fff;
+  box-shadow: 0 2px 14px rgba(11, 90, 112, .25);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark { width: 30px; height: 30px; flex: none; }
+.brand h1 { font-size: 17px; font-weight: 700; }
+.brand p { font-size: 11.5px; opacity: .85; }
+
+.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, .14);
+  border: 1px solid rgba(255, 255, 255, .28);
+  color: #fff;
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ghost-btn svg { width: 16px; height: 16px; }
+.ghost-btn:active { background: rgba(255, 255, 255, .26); }
+
+/* ===== الشاشات ===== */
+main { padding: 16px 14px 40px; max-width: 1080px; margin: 0 auto; }
+.screen { display: none; }
+.screen.is-active { display: block; animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+/* ===== الرئيسية ===== */
+.hero { margin-bottom: 18px; }
+.hero h2 { font-size: 21px; margin-bottom: 8px; }
+.hero p { color: var(--ink-soft); font-size: 14.5px; }
+
+.actions-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+
+.big-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 132px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  padding: 18px;
+  text-align: center;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.big-action:active { transform: scale(.985); }
+.big-action svg { width: 38px; height: 38px; }
+.big-action-title { font-size: 18px; font-weight: 700; }
+.big-action-sub { font-size: 13px; opacity: .85; }
+
+.big-action.primary {
+  background: linear-gradient(135deg, var(--brand) 0%, #0f5f78 100%);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(14, 116, 144, .28);
+}
+.big-action.secondary {
+  background: var(--surface);
+  border-color: var(--brand);
+  color: var(--brand-dark);
+  box-shadow: var(--shadow);
+}
+
+.quick-row { text-align: center; margin: 14px 0 6px; }
+.link-btn {
+  background: none;
+  border: 0;
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  padding: 10px;
+}
+
+.tips { margin-top: 14px; background: #fbfdff; }
+.tips h3 { font-size: 15px; margin-bottom: 6px; }
+.tips ul { margin: 0; padding-inline-start: 20px; color: var(--ink-soft); font-size: 14px; }
+.tips li { margin-bottom: 4px; }
+
+.recent-block { margin-top: 22px; }
+.recent-block h3 { font-size: 16px; margin-bottom: 10px; }
+.recent-list { display: grid; gap: 10px; }
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.recent-item:active { background: var(--brand-soft); }
+.recent-item .name { font-weight: 700; font-size: 15px; }
+.recent-item .meta { font-size: 12.5px; color: var(--ink-soft); }
+.recent-item .avg { font-weight: 700; color: var(--brand); font-size: 16px; white-space: nowrap; }
+
+/* ===== المعالجة ===== */
+.proc-card { text-align: center; padding: 26px 18px; }
+.proc-ring { position: relative; width: 108px; height: 108px; margin: 0 auto 14px; }
+.proc-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.proc-ring .ring-bg { fill: none; stroke: #e3edf3; stroke-width: 9; }
+.proc-ring .ring-fg {
+  fill: none; stroke: var(--brand); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: 264; stroke-dashoffset: 264; transition: stroke-dashoffset .25s ease;
+}
+.proc-ring span {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-weight: 700; font-size: 20px; color: var(--brand-dark);
+}
+.proc-card h2 { font-size: 18px; margin-bottom: 6px; }
+.proc-card p { color: var(--ink-soft); font-size: 14px; }
+.proc-steps { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.proc-step {
+  font-size: 12.5px; padding: 6px 12px; border-radius: 999px;
+  background: #eef4f8; color: var(--ink-soft); border: 1px solid transparent;
+}
+.proc-step.done { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-line); }
+.proc-step.active { background: var(--brand-soft); color: var(--brand-dark); border-color: var(--brand); font-weight: 700; }
+#proc-preview { max-width: 100%; max-height: 220px; border-radius: 12px; margin: 12px auto; display: block; }
+.ghost-btn.wide { background: #f1f5f9; color: var(--ink); border-color: var(--line); margin-top: 12px; }
+
+/* ===== رأس الشاشة ===== */
+.screen-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.screen-head h2 { font-size: 18px; }
+.back-btn {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 14px; font-size: 13.5px; font-weight: 600; color: var(--ink-soft); cursor: pointer;
+}
+.sheet-name {
+  flex: 1; min-width: 150px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  padding: 9px 12px; font-weight: 700; font-size: 16px;
+}
+.sheet-name:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* ===== بانرات ===== */
+.banner {
+  border-radius: 14px; padding: 13px 15px; margin-bottom: 14px; border: 1px solid;
+  font-size: 14px;
+}
+.banner strong { display: block; margin-bottom: 3px; font-size: 15px; }
+.banner.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.banner.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
+.banner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* ===== الإحصاءات ===== */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 11px 13px;
+}
+.stat .k { font-size: 12px; color: var(--ink-soft); }
+.stat .v { font-size: 20px; font-weight: 700; color: var(--brand-dark); }
+.stat .v.warn { color: var(--warn-ink); }
+
+/* ===== الجداول ===== */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.data-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14.5px; }
+.data-table th, .data-table td {
+  padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap;
+}
+.data-table thead th {
+  position: sticky; top: 0; z-index: 3;
+  background: #eef6f9; color: var(--brand-dark); font-weight: 700; font-size: 13.5px;
+  border-bottom: 2px solid #cfe3ec;
+}
+.data-table thead th .col-sub { display: block; font-weight: 400; font-size: 11.5px; color: var(--ink-soft); }
+.data-table td.name-col, .data-table th.name-col {
+  position: sticky; right: 0; z-index: 2; text-align: right; background: var(--surface);
+  font-weight: 600; min-width: 132px; box-shadow: -1px 0 0 var(--line) inset;
+}
+.data-table thead th.name-col { background: #eef6f9; z-index: 4; }
+.data-table tbody tr:nth-child(even) td { background: #fbfdfe; }
+.data-table tbody tr:nth-child(even) td.name-col { background: #f7fbfd; }
+.data-table tbody tr:hover td { background: var(--brand-soft); }
+.data-table tfoot td { font-weight: 700; background: #f2f8fb; border-top: 2px solid #cfe3ec; }
+.data-table tfoot td.name-col { background: #f2f8fb; }
+.data-table .rank { color: var(--ink-soft); font-size: 12.5px; width: 38px; }
+.data-table td.avg-cell { font-weight: 700; color: var(--brand-dark); background: #eef6f9 !important; }
+
+/* خانات الإدخال داخل جدول المراجعة */
+.cell-input {
+  width: 68px; border: 1px solid transparent; border-radius: 9px; background: #f4f8fb;
+  padding: 7px 6px; text-align: center; font-size: 15px; font-weight: 600;
+}
+.cell-input:focus { outline: 2px solid var(--brand); background: #fff; }
+.cell-input.flagged {
+  background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink);
+}
+.cell-input.empty { color: #9aa9b7; }
+.name-input {
+  width: 100%; min-width: 120px; border: 1px solid transparent; border-radius: 9px;
+  background: #f4f8fb; padding: 7px 9px; text-align: right; font-weight: 600;
+}
+.name-input:focus { outline: 2px solid var(--brand); background: #fff; }
+.name-input.flagged { background: var(--warn-bg); border-color: var(--warn-line); }
+
+.flag-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); margin-inline-start: 4px; vertical-align: middle;
+}
+.cell-conf { display: block; font-size: 10.5px; color: #a4791f; font-weight: 400; }
+
+.col-title-input {
+  width: 100px; border: 1px solid transparent; border-radius: 8px; background: #eef6f9;
+  padding: 5px 6px; text-align: center; font-weight: 700; font-size: 13px; color: var(--brand-dark);
+}
+.col-title-input:focus { outline: 2px solid var(--brand); background: #fff; }
+
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.panel { margin-bottom: 14px; }
+.panel h3 { font-size: 15px; margin-bottom: 4px; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; }
+.field-row input { width: 110px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; text-align: center; font-weight: 700; }
+
+/* ===== الأزرار ===== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 13px; border: 1px solid transparent; padding: 12px 18px;
+  font-weight: 700; font-size: 15px; cursor: pointer; min-height: 48px;
+  transition: transform .1s ease, background .15s ease;
+}
+.btn:active { transform: scale(.985); }
+.btn svg { width: 18px; height: 18px; }
+.btn.primary { background: var(--brand); color: #fff; box-shadow: 0 6px 16px rgba(14, 116, 144, .25); }
+.btn.primary:disabled { background: #b6c6d0; box-shadow: none; cursor: not-allowed; }
+.btn.secondary { background: var(--surface); border-color: var(--brand); color: var(--brand-dark); }
+.btn.ghost { background: #f1f5f9; color: var(--ink); border-color: var(--line); }
+.btn.small { padding: 8px 13px; font-size: 13.5px; min-height: 40px; border-radius: 11px; }
+.btn.wide { width: 100%; }
+.cta-bar { margin-top: 16px; }
+
+/* ===== النتائج ===== */
+.summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.summary-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f4fbfd 100%);
+  border: 1px solid var(--line); border-radius: 16px; padding: 14px;
+  box-shadow: var(--shadow);
+}
+.summary-card .k { font-size: 12.5px; color: var(--ink-soft); }
+.summary-card .v { font-size: 26px; font-weight: 800; color: var(--brand-dark); line-height: 1.2; }
+.summary-card .s { font-size: 12px; color: var(--ink-soft); }
+.summary-card.hero-card { background: linear-gradient(135deg, var(--brand) 0%, #0f5f78 100%); border-color: transparent; }
+.summary-card.hero-card .k, .summary-card.hero-card .s { color: rgba(255,255,255,.85); }
+.summary-card.hero-card .v { color: #fff; }
+
+.weights-card { margin-bottom: 14px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.card-head h3 { font-size: 16px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.switch input { width: 20px; height: 20px; accent-color: var(--brand); }
+.weights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+.weight-item { background: #f7fafc; border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; }
+.weight-item label { display: block; font-size: 12.5px; color: var(--ink-soft); margin-bottom: 4px; }
+.weight-item input { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; text-align: center; font-weight: 700; }
+
+.export-bar { display: grid; gap: 10px; margin-top: 16px; grid-template-columns: 1fr; }
+.export-note { margin-top: 10px; text-align: center; }
+
+/* ===== الكشوف السابقة ===== */
+.history-list { display: grid; gap: 10px; }
+.history-item {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 13px 15px; box-shadow: var(--shadow);
+}
+.history-item .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.history-item .name { font-weight: 700; }
+.history-item .meta { font-size: 12.5px; color: var(--ink-soft); }
+.history-item .row2 { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.empty-state { text-align: center; color: var(--ink-soft); padding: 40px 16px; }
+
+/* ===== التوست ===== */
+.toast {
+  position: fixed; inset-inline: 16px; bottom: calc(18px + env(safe-area-inset-bottom));
+  background: #0f1f2e; color: #fff; border-radius: 13px; padding: 13px 16px;
+  font-size: 14px; font-weight: 600; text-align: center; z-index: 100;
+  opacity: 0; pointer-events: none; transform: translateY(10px);
+  transition: opacity .2s ease, transform .2s ease; max-width: 460px; margin-inline: auto;
+}
+.toast.show { opacity: 1; transform: none; }
+
+/* ===== تقرير PDF (خارج الشاشة) ===== */
+#pdf-stage { position: fixed; inset-inline-start: -10000px; top: 0; }
+.pdf-page {
+  width: 794px; padding: 40px 44px; background: #fff; color: #12222f;
+  font-family: 'Cairo', sans-serif; direction: rtl;
+}
+.pdf-page h1 { font-size: 24px; margin-bottom: 4px; }
+.pdf-page .pdf-sub { font-size: 13px; color: #51687d; margin-bottom: 18px; }
+.pdf-kpis { display: flex; gap: 12px; margin-bottom: 18px; }
+.pdf-kpi { flex: 1; border: 1px solid #dde6ee; border-radius: 12px; padding: 10px 12px; }
+.pdf-kpi .k { font-size: 11.5px; color: #51687d; }
+.pdf-kpi .v { font-size: 22px; font-weight: 800; color: #0b5a70; }
+.pdf-page table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.pdf-page th, .pdf-page td { border: 1px solid #dde6ee; padding: 7px 8px; text-align: center; }
+.pdf-page thead th { background: #eef6f9; color: #0b5a70; }
+.pdf-page td.name-cell { text-align: right; font-weight: 700; }
+.pdf-page tfoot td { background: #f2f8fb; font-weight: 700; }
+.pdf-page .pdf-foot { margin-top: 16px; font-size: 11px; color: #7b8fa1; }
+
+/* ===== شاشات أكبر ===== */
+@media (min-width: 640px) {
+  main { padding: 22px 20px 48px; }
+  .actions-grid { grid-template-columns: 1fr 1fr; }
+  .hero h2 { font-size: 26px; }
+  .export-bar { grid-template-columns: repeat(3, 1fr); }
+  .brand h1 { font-size: 19px; }
+}
+@media (min-width: 900px) {
+  .summary-cards { grid-template-columns: repeat(4, 1fr); }
+}
+
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <div>
+      <h1>محلل كشوف التقييمات</h1>
+      <p>من صورة الكشف إلى جدول ومتوسطات جاهزة</p>
+    </div>
+  </div>
+  <button id="btn-history" class="ghost-btn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    الكشوف السابقة
+  </button>
+</header>
+
+<main id="main">
+
+  <!-- ============ الشاشة الرئيسية ============ -->
+  <section id="screen-home" class="screen is-active">
+    <div class="hero">
+      <h2>صوّري الكشف أو ارفعي صورته، والباقي علينا</h2>
+      <p>نقرأ الأسماء والدرجات من الصورة، نحسب متوسط كل معيار ومتوسط كل شخص والمتوسط العام، ونجهّز لك ملف Excel و PDF. الصور لا تُرفع لأي سيرفر: كل القراءة والحساب يحصلان على جهازك.</p>
+    </div>
+
+    <div class="actions-grid">
+      <button id="btn-camera" class="big-action primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="big-action-title">تصوير الكشف</span>
+        <span class="big-action-sub">افتحي الكاميرا وصوّري الورقة</span>
+      </button>
+
+      <button id="btn-gallery" class="big-action secondary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5 17 5-5 3.5 3.5L16 13l3 3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/></svg>
+        <span class="big-action-title">رفع صورة من المعرض</span>
+        <span class="big-action-sub">اختاري صورة الكشف من صورك</span>
+      </button>
+    </div>
+
+    <div class="quick-row">
+      <button id="btn-manual" class="link-btn" type="button">إدخال الكشف يدويًا بدون صورة</button>
+    </div>
+
+    <div class="tips card">
+      <h3>لأفضل قراءة</h3>
+      <ul>
+        <li>صوّري الورقة كاملة داخل الإطار، والإضاءة كويسة بدون ظل.</li>
+        <li>خلّي الكاميرا فوق الورقة مباشرة، مش بزاوية.</li>
+        <li>لو الخط واضح وطبعة، القراءة أدق. خط اليد صعب على القراءة الآلية.</li>
+      </ul>
+    </div>
+
+    <div class="recent-block">
+      <h3>آخر الكشوف</h3>
+      <div id="home-recent" class="recent-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ شاشة المعالجة ============ -->
+  <section id="screen-processing" class="screen">
+    <div class="proc-card card">
+      <div class="proc-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="42"/><circle id="proc-ring-fg" class="ring-fg" cx="50" cy="50" r="42"/></svg><span id="proc-pct">0%</span></div>
+      <h2 id="proc-title">جاري تجهيز الصورة…</h2>
+      <p id="proc-sub">القراءة تحصل على جهازك، ممكن تاخد شوية ثواني في أول مرة.</p>
+      <div class="proc-steps">
+        <span class="proc-step" data-step="1">تجهيز الصورة</span>
+        <span class="proc-step" data-step="2">قراءة النصوص</span>
+        <span class="proc-step" data-step="3">تنظيم الجدول</span>
+      </div>
+      <img id="proc-preview" alt="معاينة الكشف" hidden>
+      <button id="btn-cancel-proc" class="ghost-btn wide" type="button">إلغاء</button>
+    </div>
+  </section>
+
+  <!-- ============ شاشة المراجعة ============ -->
+  <section id="screen-review" class="screen">
+    <div class="screen-head">
+      <button class="back-btn" type="button" data-go="home">رجوع</button>
+      <input id="sheet-name" class="sheet-name" value="كشف تقييم" aria-label="اسم الكشف">
+      <span id="review-date" class="muted small"></span>
+    </div>
+
+    <div id="review-banner" class="banner warn" hidden>
+      <strong id="review-banner-title">خانات محتاجة مراجعة</strong>
+      <p id="review-banner-text"></p>
+      <div class="banner-actions">
+        <button id="btn-review-next" class="btn small" type="button">الانتقال للخانة التالية</button>
+        <button id="btn-review-accept-all" class="btn small ghost" type="button">تأكيد الخانات المعلّمة كما هي</button>
+      </div>
+    </div>
+
+    <div id="review-ok" class="banner ok" hidden>
+      <strong>كل الخانات مقروءة ومراجَعة</strong>
+      <p>تقدري تعتمدي النتائج الآن.</p>
+    </div>
+
+    <div class="stats-row" id="review-stats"></div>
+
+    <div class="table-wrap">
+      <table id="review-table" class="data-table review-table"></table>
+    </div>
+
+    <div class="toolbar">
+      <button id="btn-add-row" class="btn ghost small" type="button">+ صف</button>
+      <button id="btn-add-col" class="btn ghost small" type="button">+ معيار</button>
+      <button id="btn-structure" class="btn ghost small" type="button">تعديل الهيكل</button>
+    </div>
+
+    <div id="structure-panel" class="panel card" hidden>
+      <h3>تعديل هيكل الجدول</h3>
+      <p class="muted small">لو القراءة طلّعت عدد معايير غلط، حدّدي العدد الصح وأعيدي التنظيم من نفس الصورة.</p>
+      <div class="field-row">
+        <label for="struct-cols">عدد أعمدة الدرجات</label>
+        <input id="struct-cols" type="number" min="1" max="12" inputmode="numeric">
+      </div>
+      <div class="field-row">
+        <label for="struct-max">أقصى درجة في الكشف</label>
+        <input id="struct-max" type="number" min="1" max="1000" inputmode="numeric">
+      </div>
+      <button id="btn-rebuild" class="btn small" type="button">إعادة التنظيم</button>
+    </div>
+
+    <div class="cta-bar">
+      <button id="btn-approve" class="btn primary wide" type="button">اعتماد النتائج وحساب المتوسطات</button>
+    </div>
+  </section>
+
+  <!-- ============ شاشة النتائج ============ -->
+  <section id="screen-results" class="screen">
+    <div class="screen-head">
+      <button class="back-btn" type="button" data-go="review">رجوع للمراجعة</button>
+      <h2 id="results-title">نتائج الكشف</h2>
+      <span id="results-date" class="muted small"></span>
+    </div>
+
+    <div class="summary-cards" id="summary-cards"></div>
+
+    <div class="card weights-card">
+      <div class="card-head">
+        <h3>المتوسط الموزون</h3>
+        <label class="switch">
+          <input type="checkbox" id="toggle-weighted">
+          <span>استخدام الأوزان</span>
+        </label>
+      </div>
+      <p class="muted small">لو أهمية المعايير مختلفة، حدّدي وزن كل معيار (1 = عادي). المتوسط الموزون بيحسب الدرجة على قدر أهمية معيارها.</p>
+      <div id="weights-grid" class="weights-grid"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="results-table" class="data-table results-table"></table>
+    </div>
+
+    <div class="export-bar">
+      <button id="btn-export-xlsx" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        تصدير Excel
+      </button>
+      <button id="btn-export-pdf" class="btn secondary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        تصدير PDF
+      </button>
+      <button id="btn-save-sheet" class="btn ghost" type="button">حفظ في الكشوف السابقة</button>
+    </div>
+
+    <p id="export-note" class="muted small export-note"></p>
+  </section>
+
+  <!-- ============ شاشة الكشوف السابقة ============ -->
+  <section id="screen-history" class="screen">
+    <div class="screen-head">
+      <button class="back-btn" type="button" data-go="home">رجوع</button>
+      <h2>الكشوف السابقة</h2>
+      <span id="history-count" class="muted small"></span>
+    </div>
+    <div id="history-list" class="history-list"></div>
+  </section>
+
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<input type="file" id="input-camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="input-gallery" accept="image/*" hidden>
+
+<!-- تقرير PDF يُبنى في الخلفية -->
+<div id="pdf-stage" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+/* محلل كشوف التقييمات - منطق التطبيق. كل المعالجة على جهاز المستخدم. */
+'use strict';
+
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+const CFG = {
+  workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+  corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0',
+  langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+  langs: 'ara+eng',
+  maxDim: 1800,
+  confFlag: 62,      // أقل من كده الخانة تُعلَّم للمراجعة
+  confName: 65,
+  historyKey: 'taqyeem.history.v1',
+  historyLimit: 60
+};
+
+const state = {
+  screen: 'home',
+  sheet: null,          // الكشف الحالي
+  words: null,          // كلمات OCR الخام (لإعادة التنظيم)
+  sourceImage: null,    // dataURL
+  weighted: false,
+  busy: false
+};
+
+/* ================= أدوات مساعدة ================= */
+const AR_RE = /[\u0600-\u06FF]/;
+const LAT_RE = /[A-Za-z]/;
+function sanityNames(rows) {
+  const arabic = rows.filter((r) => AR_RE.test(r.name || '')).length;
+  const mostlyArabic = rows.length > 0 && arabic * 2 >= rows.length;
+  rows.forEach((r) => {
+    const n = (r.name || '').trim();
+    if (!n) { r.nameFlagged = true; return; }
+    if (n.replace(/[^\u0600-\u06FF]/g, '').length < 3) r.nameFlagged = true;
+    if (mostlyArabic && LAT_RE.test(n)) r.nameFlagged = true;
+  });
+}
+
+
+const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+  '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9' };
+
+function normalizeDigits(s) {
+  return String(s == null ? '' : s)
+    .replace(/[٠-٩۰-۹]/g, (d) => AR_DIGITS[d] || d)
+    .replace(/[٫،,]/g, '.')
+    .replace(/[٪%]/g, '')
+    .replace(/[\u200c-\u200f\u202a-\u202e]/g, '')
+    .trim();
+}
+
+/* يحوّل نص الخانة لرقم، أو null لو مش رقم واضح. لا نفترض أي قيمة. */
+function parseScore(raw) {
+  if (raw == null) return null;
+  let s = normalizeDigits(raw).replace(/\s+/g, '');
+  if (!s) return null;
+  if (/^[.\-—_]+$/.test(s)) return null;
+  const frac = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (frac) {
+    const a = parseFloat(frac[1]), b = parseFloat(frac[2]);
+    if (!isFinite(a) || !isFinite(b) || b === 0) return null;
+    return Math.round((a / b) * 100) / 100;
+  }
+  const m = s.match(/^(\d+(?:\.\d+)?)$/);
+  if (m) {
+    const v = parseFloat(m[1]);
+    return isFinite(v) ? v : null;
+  }
+  return null;
+}
+
+function fmt(n, digits = 2) {
+  if (n == null || !isFinite(n)) return '—';
+  const r = Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits);
+  return String(r);
+}
+
+function friendlyDate(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(d);
+    const get = (t) => (parts.find((x) => x.type === t) || {}).value || '';
+    return (get('day') + ' ' + get('month') + ' ' + get('year')).trim();
+  } catch (e) {
+    return d.toLocaleDateString('ar-EG');
+  }
+}
+
+function uid() {
+  return 'x' + Math.random().toString(36).slice(2, 9);
+}
+
+function arDate(ts) {
+  const d = new Date(ts);
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+  } catch (e) {
+    return d.toLocaleString();
+  }
+}
+
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function showScreen(name) {
+  state.screen = name;
+  $$('.screen').forEach((s) => s.classList.remove('is-active'));
+  const el = $('#screen-' + name);
+  if (el) el.classList.add('is-active');
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+/* ================= نموذج الكشف ================= */
+
+function newColumn(title, weight) {
+  return { id: uid(), title: title || '', weight: weight || 1, max: null };
+}
+
+function newSheet(opts) {
+  opts = opts || {};
+  const cols = [];
+  const n = opts.columns || 5;
+  for (let i = 0; i < n; i++) cols.push(newColumn('معيار ' + (i + 1)));
+  return {
+    id: uid(),
+    name: opts.name || 'كشف تقييم',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    maxScore: opts.maxScore || 10,
+    columns: cols,
+    rows: opts.rows || [{ id: uid(), name: '', cells: {} }],
+    approved: false
+  };
+}
+
+function cellOf(row, colId) {
+  if (!row.cells[colId]) row.cells[colId] = { raw: '', value: null, conf: null, flagged: false, reviewed: false };
+  return row.cells[colId];
+}
+
+function isCellUsable(cell) {
+  return cell && cell.value != null && !cell.flagged;
+}
+
+function flaggedCells(sheet) {
+  const out = [];
+  sheet.rows.forEach((r, ri) => {
+    sheet.columns.forEach((c, ci) => {
+      const cell = r.cells[c.id];
+      if (cell && cell.flagged) out.push({ row: ri, col: ci, rowId: r.id, colId: c.id });
+    });
+  });
+  return out;
+}
+
+/* ================= الحسابات ================= */
+
+function computeStats(sheet, weighted) {
+  const cols = sheet.columns;
+  const rows = sheet.rows;
+
+  const colStats = cols.map((c) => {
+    const vals = [];
+    rows.forEach((r) => {
+      const cell = r.cells[c.id];
+      if (isCellUsable(cell)) vals.push(cell.value);
+    });
+    const sum = vals.reduce((a, b) => a + b, 0);
+    return {
+      id: c.id,
+      title: c.title,
+      weight: Number(c.weight) > 0 ? Number(c.weight) : 0,
+      count: vals.length,
+      sum,
+      avg: vals.length ? sum / vals.length : null,
+      min: vals.length ? Math.min.apply(null, vals) : null,
+      max: vals.length ? Math.max.apply(null, vals) : null
+    };
+  });
+
+  const anyWeight = colStats.some((c) => c.weight > 0);
+
+  const people = rows.map((r) => {
+    let sum = 0, count = 0, wsum = 0, wcount = 0;
+    cols.forEach((c) => {
+      const cell = r.cells[c.id];
+      if (!isCellUsable(cell)) return;
+      const w = Number(c.weight) > 0 ? Number(c.weight) : 0;
+      sum += cell.value; count++;
+      if (w > 0) { wsum += cell.value * w; wcount += w; }
+    });
+    const avg = count ? sum / count : null;
+    const wavg = wcount > 0 ? wsum / wcount : null;
+    return {
+      id: r.id,
+      name: (r.name || '').trim(),
+      values: cols.map((c) => {
+        const cell = r.cells[c.id];
+        return isCellUsable(cell) ? cell.value : null;
+      }),
+      count,
+      missing: cols.length - count,
+      avg,
+      wavg,
+      score: weighted && anyWeight ? (wavg != null ? wavg : avg) : avg
+    };
+  });
+
+  const allVals = [];
+  rows.forEach((r) => cols.forEach((c) => {
+    const cell = r.cells[c.id];
+    if (isCellUsable(cell)) allVals.push(cell.value);
+  }));
+  const overall = allVals.length ? allVals.reduce((a, b) => a + b, 0) / allVals.length : null;
+
+  const ranked = people.slice().sort((a, b) => {
+    if (a.score == null && b.score == null) return 0;
+    if (a.score == null) return 1;
+    if (b.score == null) return -1;
+    return b.score - a.score;
+  });
+
+  const totals = cols.map((c) => {
+    const cs = colStats.find((x) => x.id === c.id);
+    return cs;
+  });
+
+  const classAvg = people.filter((p) => p.avg != null);
+  const classWAvg = people.filter((p) => p.wavg != null);
+
+  return {
+    colStats: totals,
+    people: ranked,
+    overall,
+    peopleCount: people.filter((p) => p.name || p.count > 0).length,
+    completeCount: people.filter((p) => p.count === cols.length && cols.length > 0).length,
+    cellCount: allVals.length,
+    weightedOverall: anyWeight && classWAvg.length
+      ? classWAvg.reduce((a, p) => a + p.wavg, 0) / classWAvg.length
+      : null,
+    classAvg: classAvg.length ? classAvg.reduce((a, p) => a + p.avg, 0) / classAvg.length : null,
+    top: ranked.length && ranked[0].score != null ? ranked[0] : null
+  };
+}
+
+/* ================= الصورة والمعالجة المسبقة ================= */
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذّر فتح الصورة')); };
+    img.src = url;
+  });
+}
+
+/* تصغير + تدرج رمادي + توسيع التباين: يرفع دقة القراءة ويقلل حجم العمل */
+function preprocess(img) {
+  const scale = Math.min(1, CFG.maxDim / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const data = ctx.getImageData(0, 0, w, h);
+  const px = data.data;
+  const hist = new Uint32Array(256);
+  const gray = new Uint8ClampedArray(w * h);
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+    gray[j] = g;
+    hist[g]++;
+  }
+  const total = w * h;
+  const lowCut = total * 0.02, highCut = total * 0.02;
+  let acc = 0, lo = 0, hi = 255;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > lowCut) { lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > highCut) { hi = v; break; } }
+  const span = Math.max(1, hi - lo);
+  for (let j = 0, i = 0; j < gray.length; j++, i += 4) {
+    let g = Math.round(((gray[j] - lo) * 255) / span);
+    g = Math.max(0, Math.min(255, g));
+    px[i] = px[i + 1] = px[i + 2] = g;
+    px[i + 3] = 255;
+  }
+  ctx.putImageData(data, 0, 0);
+  return { canvas: canvas, dataUrl: canvas.toDataURL('image/png') };
+}
+
+/* ================= محرّك OCR ================= */
+
+let ocrWorker = null;
+let ocrProgress = null;
+
+async function getWorker() {
+  if (ocrWorker) return ocrWorker;
+  if (typeof Tesseract === 'undefined') throw new Error('محرّك القراءة لم يُحمّل');
+  const worker = await Tesseract.createWorker(CFG.langs, 1, {
+    workerPath: CFG.workerPath,
+    corePath: CFG.corePath,
+    langPath: CFG.langPath,
+    logger: (m) => { if (typeof ocrProgress === 'function') ocrProgress(m); },
+    errorHandler: (e) => console.warn('ocr', e)
+  });
+  await worker.setParameters({
+    tessedit_pageseg_mode: '6',
+    preserve_interword_spaces: '1',
+    tessedit_do_invert: '0'
+  });
+  ocrWorker = worker;
+  return worker;
+}
+
+/* يحوّل مخرجات TSV إلى كلمات مع إحداثيات وثقة */
+function wordsFromTsv(tsv) {
+  const words = [];
+  if (!tsv) return words;
+  const lines = tsv.split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split('\t');
+    if (cols.length < 12) continue;
+    if (cols[0] !== '5') continue;
+    const text = (cols[11] || '').trim();
+    if (!text) continue;
+    const left = parseInt(cols[6], 10);
+    const top = parseInt(cols[7], 10);
+    const width = parseInt(cols[8], 10);
+    const height = parseInt(cols[9], 10);
+    const conf = parseFloat(cols[10]);
+    if (!isFinite(left) || !isFinite(top) || width <= 0 || height <= 0) continue;
+    words.push({
+      text, left, top, width, height, conf: isFinite(conf) ? conf : 0,
+      cx: left + width / 2, cy: top + height / 2
+    });
+  }
+  return words;
+}
+
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/* يجمع الكلمات في سطور أفقية */
+function groupLines(words) {
+  const sorted = words.slice().sort((a, b) => a.cy - b.cy);
+  const lines = [];
+  sorted.forEach((w) => {
+    const h = w.height || 12;
+    let line = null;
+    for (let i = lines.length - 1; i >= 0 && i >= lines.length - 3; i--) {
+      const L = lines[i];
+      if (Math.abs(w.cy - L.cy) < Math.max(h, L.h) * 0.55) { line = L; break; }
+    }
+    if (!line) {
+      line = { cy: w.cy, h: h, words: [] };
+      lines.push(line);
+    }
+    line.words.push(w);
+    line.cy = (line.cy * (line.words.length - 1) + w.cy) / line.words.length;
+    line.h = Math.max(line.h, h);
+  });
+  lines.forEach((l) => l.words.sort((a, b) => a.left - b.left));
+  return lines.sort((a, b) => a.cy - b.cy);
+}
+
+function isNumericToken(text) {
+  const s = normalizeDigits(text).replace(/\s+/g, '');
+  if (!s) return false;
+  if (/^\d+(?:\.\d+)?\/\d+(?:\.\d+)?$/.test(s)) return true;
+  if (/^\d+(?:\.\d+)?$/.test(s)) return true;
+  if (/^[0-9][0-9.\-\/]*$/.test(s) && /\d/.test(s)) return true;
+  return false;
+}
+
+/* ================= بناء الجدول من الكلمات ================= */
+
+function buildGrid(words, opts) {
+  opts = opts || {};
+  const usable = words.filter((w) => w.conf >= 20 && /[\u0600-\u06FF0-9]/.test(w.text));
+  if (!usable.length) return { ok: false, reason: 'لم نجد نصًا واضحًا في الصورة' };
+
+  const lines = groupLines(usable).filter((l) => l.words.length);
+
+  const counts = {};
+  lines.forEach((l) => {
+    const n = l.words.filter((w) => isNumericToken(w.text)).length;
+    if (n > 0) counts[n] = (counts[n] || 0) + 1;
+  });
+  let colCount = opts.forceCols || 0;
+  if (!colCount) {
+    let best = 0, bestN = 0;
+    Object.keys(counts).forEach((k) => {
+      const n = parseInt(k, 10);
+      if (counts[k] > best || (counts[k] === best && n > bestN)) { best = counts[k]; bestN = n; }
+    });
+    colCount = bestN;
+  }
+  if (!colCount) return { ok: false, reason: 'لم نتعرّف على أعمدة الدرجات، استخدمي تعديل الهيكل أو الإدخال اليدوي' };
+
+  const perIndex = [];
+  for (let i = 0; i < colCount; i++) perIndex.push([]);
+  lines.forEach((l) => {
+    const nums = l.words.filter((w) => isNumericToken(w.text));
+    if (nums.length === colCount) nums.forEach((w, i) => perIndex[i].push(w.cx));
+  });
+  let centers = perIndex.map((arr) => (arr.length ? median(arr) : null));
+  if (centers.some((c) => c == null)) {
+    const all = usable.filter((w) => isNumericToken(w.text)).map((w) => w.cx).sort((a, b) => a - b);
+    centers = [];
+    for (let i = 0; i < colCount; i++) centers.push(all[Math.floor(((i + 0.5) / colCount) * (all.length - 1))] || 0);
+  }
+  centers = centers.slice().sort((a, b) => a - b);
+
+  const gaps = [];
+  for (let i = 1; i < centers.length; i++) gaps.push(centers[i] - centers[i - 1]);
+  const gap = median(gaps) || 60;
+  const tol = Math.max(gap * 0.55, 26);
+
+  function colIndexFor(cx) {
+    let best = -1, bestD = Infinity;
+    centers.forEach((c, i) => {
+      const d = Math.abs(cx - c);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return bestD <= tol * 1.8 ? best : -1;
+  }
+
+  let rightVotes = 0, leftVotes = 0;
+  lines.forEach((l) => {
+    l.words.forEach((w) => {
+      if (isNumericToken(w.text)) return;
+      if (w.cx > centers[centers.length - 1]) rightVotes++;
+      else if (w.cx < centers[0]) leftVotes++;
+    });
+  });
+  const namesRight = rightVotes >= leftVotes;
+  const nameLimit = namesRight ? centers[centers.length - 1] + tol * 0.8 : centers[0] - tol * 0.8;
+
+  function isNameWord(w) {
+    return namesRight ? w.cx > nameLimit : w.cx < nameLimit;
+  }
+
+  const dataLines = [];
+  lines.forEach((l, idx) => {
+    const nums = l.words.filter((w) => isNumericToken(w.text) && colIndexFor(w.cx) >= 0);
+    if (nums.length) dataLines.push({ line: l, idx });
+  });
+  if (!dataLines.length) return { ok: false, reason: 'لم نجد صفوف درجات، جرّبي صورة أوضح' };
+
+  const firstDataIdx = dataLines[0].idx;
+  const headerLines = lines.slice(0, firstDataIdx);
+  const colTitles = new Array(colCount).fill('');
+  headerLines.forEach((l) => {
+    const groups = {};
+    l.words.forEach((w) => {
+      const ci = colIndexFor(w.cx);
+      if (ci < 0) return;
+      (groups[ci] = groups[ci] || []).push(w);
+    });
+    Object.keys(groups).forEach((ci) => {
+      const ws = groups[ci].sort((a, b) => b.left - a.left);
+      const txt = ws.map((w) => w.text).join(' ').trim();
+      if (txt && txt.length > colTitles[ci].length) colTitles[ci] = txt;
+    });
+  });
+
+  const rows = [];
+  const notes = [];
+  dataLines.forEach((entry) => {
+    const l = entry.line;
+    const nameWords = l.words.filter(isNameWord).sort((a, b) => b.left - a.left);
+    const name = nameWords.map((w) => w.text).join(' ').trim();
+    const nameConf = nameWords.length ? Math.min.apply(null, nameWords.map((w) => w.conf)) : 0;
+    const cells = {};
+    const bucket = new Array(colCount).fill(null).map(() => []);
+    l.words.forEach((w) => {
+      if (isNameWord(w)) return;
+      const ci = colIndexFor(w.cx);
+      if (ci < 0) return;
+      bucket[ci].push(w);
+    });
+    bucket.forEach((ws, ci) => {
+      const key = 'c' + ci;
+      if (!ws.length) { cells[key] = { raw: '', value: null, conf: 0, flagged: true, reviewed: false }; return; }
+      const sorted = ws.slice().sort((a, b) => a.left - b.left);
+      const raw = sorted.map((w) => w.text).join(' ').trim();
+      const conf = Math.min.apply(null, sorted.map((w) => w.conf));
+      const value = parseScore(raw);
+      const flagged = value == null || conf < CFG.confFlag;
+      cells[key] = { raw, value, conf, flagged, reviewed: false };
+    });
+    rows.push({
+      id: uid(),
+      name,
+      nameConf,
+      nameFlagged: !name || nameConf < CFG.confName,
+      cells: cells
+    });
+  });
+
+  sanityNames(rows);
+
+  const colKeys = new Array(colCount).fill(null).map((_, i) => 'c' + i);
+  let dropIdx = -1;
+  for (let ci = 0; ci < colCount; ci++) {
+    const key = colKeys[ci];
+    const vals = rows.map((r) => (r.cells[key] && r.cells[key].value)).filter((v) => v != null);
+    if (vals.length >= Math.max(3, rows.length - 1)) {
+      let seq = true;
+      for (let i = 1; i < vals.length; i++) if (Math.abs(vals[i] - vals[i - 1] - 1) > 0.001) { seq = false; break; }
+      if (seq && vals[0] <= 2) { dropIdx = ci; break; }
+    }
+  }
+  if (dropIdx >= 0) {
+    notes.push('تم تجاهل عمود ترقيم متسلسل');
+    rows.forEach((r) => { delete r.cells['c' + dropIdx]; });
+    colTitles.splice(dropIdx, 1);
+    colKeys.splice(dropIdx, 1);
+  }
+
+  const columns = colKeys.map((key, i) => ({
+    id: key,
+    title: (colTitles[i] || '').trim() || ('معيار ' + (i + 1)),
+    weight: 1
+  }));
+
+  const outRows = rows.map((r) => {
+    const cells = {};
+    columns.forEach((c) => {
+      cells[c.id] = r.cells[c.id] || { raw: '', value: null, conf: 0, flagged: true, reviewed: false };
+    });
+    return { id: r.id, name: r.name, nameFlagged: r.nameFlagged, cells };
+  });
+
+  return { ok: true, columns, rows: outRows, notes, lines: lines.length };
+}
+
+/* ================= واجهة المراجعة ================= */
+
+function renderReview() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  $('#sheet-name').value = sheet.name;
+  $('#review-date').textContent = arDate(sheet.createdAt);
+
+  const flags = flaggedCells(sheet);
+  const banner = $('#review-banner');
+  const okBanner = $('#review-ok');
+  if (flags.length) {
+    banner.hidden = false;
+    okBanner.hidden = true;
+    $('#review-banner-title').textContent = 'خانات محتاجة مراجعة: ' + flags.length;
+    $('#review-banner-text').textContent =
+      'الخانات المعلّمة بالبرتقالي مش مقروءة بثقة كافية، ومش هتدخل في الحساب لحد ما تراجعيها. صحّحي الرقم أو اكتبي الدرجة الصح، أو اضغطي «تأكيد الخانات المعلّمة» لو فعلاً فاضية في الورقة.';
+  } else {
+    banner.hidden = true;
+    okBanner.hidden = false;
+  }
+
+  const stats = computeStats(sheet, false);
+  $('#review-stats').innerHTML = [
+    statCard('عدد الأشخاص', stats.peopleCount),
+    statCard('عدد المعايير', sheet.columns.length),
+    statCard('خانات تحتاج مراجعة', flags.length, flags.length ? 'warn' : ''),
+    statCard('خانات محسوبة', stats.cellCount)
+  ].join('');
+
+  const head = ['<thead><tr><th class="rank">#</th><th class="name-col">الاسم</th>']
+    .concat(sheet.columns.map((c) =>
+      '<th><input class="col-title-input" data-col="' + c.id + '" value="' + esc(c.title) + '" aria-label="عنوان المعيار"><span class="col-sub">متوسط</span></th>'))
+    .join('') + '</tr></thead>';
+
+  const body = sheet.rows.map((r, i) => {
+    const nameCls = 'name-input' + (r.nameFlagged ? ' flagged' : '');
+    const cells = sheet.columns.map((c) => {
+      const cell = cellOf(r, c.id);
+      const shown = cell.value != null ? cell.value : (cell.raw || '');
+      const cls = 'cell-input' + (cell.flagged ? ' flagged' : '') + (shown === '' ? ' empty' : '');
+      return '<td><input class="' + cls + '" inputmode="decimal" data-row="' + r.id + '" data-col="' + c.id +
+        '" value="' + esc(shown) + '" placeholder="—" aria-label="درجة">' +
+        (cell.flagged && cell.raw && cell.value == null ? '<span class="cell-conf">قرأناها: ' + esc(cell.raw) + '</span>' : '') +
+        '</td>';
+    }).join('');
+    return '<tr><td class="rank">' + (i + 1) + '</td><td class="name-col">' +
+      '<input class="' + nameCls + '" data-row="' + r.id + '" value="' + esc(r.name) + '" placeholder="اسم الشخص" aria-label="اسم"></td>' +
+      cells + '</tr>';
+  }).join('');
+
+  $('#review-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+
+  const btn = $('#btn-approve');
+  btn.disabled = flags.length > 0;
+  btn.textContent = flags.length
+    ? 'راجعي ' + flags.length + ' خانة قبل الاعتماد'
+    : 'اعتماد النتائج وحساب المتوسطات';
+}
+
+function statCard(k, v, cls) {
+  return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v ' + (cls || '') + '">' + esc(String(v)) + '</div></div>';
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* ================= واجهة النتائج ================= */
+
+function renderResults() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  const stats = computeStats(sheet, state.weighted);
+  const weightedOn = state.weighted && stats.weightedOverall != null;
+
+  $('#results-title').textContent = sheet.name || 'نتائج الكشف';
+  $('#results-date').textContent = arDate(sheet.updatedAt || sheet.createdAt);
+
+  const top = stats.top;
+  $('#summary-cards').innerHTML = [
+    '<div class="summary-card hero-card"><div class="k">المتوسط العام للكشف</div><div class="v">' + fmt(stats.overall) + '</div><div class="s">من ' + esc(String(sheet.maxScore)) + ' · ' + stats.cellCount + ' درجة</div></div>',
+    '<div class="summary-card"><div class="k">عدد الأشخاص</div><div class="v">' + stats.peopleCount + '</div><div class="s">' + stats.completeCount + ' كشف كامل</div></div>',
+    '<div class="summary-card"><div class="k">عدد المعايير</div><div class="v">' + sheet.columns.length + '</div><div class="s">' + (weightedOn ? 'حساب موزون' : 'حساب عادي') + '</div></div>',
+    '<div class="summary-card"><div class="k">الأعلى تقييمًا</div><div class="v">' + (top ? fmt(top.score, 2) : '—') + '</div><div class="s">' + esc(top ? (top.name || 'بدون اسم') : 'لا يوجد') + '</div></div>'
+  ].join('');
+
+  // الأوزان
+  $('#toggle-weighted').checked = state.weighted;
+  $('#weights-grid').innerHTML = sheet.columns.map((c) =>
+    '<div class="weight-item"><label>' + esc(c.title) + '</label>' +
+    '<input type="number" min="0" max="10" step="0.5" inputmode="decimal" data-weight="' + c.id + '" value="' + esc(String(c.weight)) + '"></div>'
+  ).join('');
+
+  // الجدول
+  const head = ['<thead><tr><th class="rank">#</th><th class="name-col">الاسم</th>']
+    .concat(sheet.columns.map((c) => '<th>' + esc(c.title) + '<span class="col-sub">وزن ' + esc(String(c.weight)) + '</span></th>'))
+    .concat(['<th>المتوسط' + (weightedOn ? ' الموزون' : '') + '</th></tr></thead>']).join('');
+
+  const body = stats.people.map((p, i) => {
+    const cells = p.values.map((v) => '<td>' + (v == null ? '<span class="muted">—</span>' : fmt(v)) + '</td>').join('');
+    return '<tr><td class="rank">' + (i + 1) + '</td><td class="name-col">' + esc(p.name || 'بدون اسم') + '</td>' +
+      cells + '<td class="avg-cell">' + fmt(p.score) + '</td></tr>';
+  }).join('');
+
+  const foot = '<tfoot><tr><td class="rank"></td><td class="name-col">متوسط كل معيار</td>' +
+    stats.colStats.map((c) => '<td>' + fmt(c.avg) + '</td>').join('') +
+    '<td>' + fmt(stats.overall) + '</td></tr></tfoot>';
+
+  $('#results-table').innerHTML = head + '<tbody>' + body + '</tbody>' + foot;
+
+  $('#export-note').textContent = weightedOn
+    ? 'المتوسط الموزون مفعّل: كل درجة مضروبة في وزن معيارها. المتوسط العام المعروض ' + fmt(stats.overall) + ' (عادي) والموزون ' + fmt(stats.weightedOverall) + '.'
+    : '';
+}
+
+/* ================= الأحداث ================= */
+
+function onReviewInput(e) {
+  const t = e.target;
+  const sheet = state.sheet;
+  if (!sheet) return;
+
+  if (t.classList.contains('name-input')) {
+    const row = sheet.rows.find((r) => r.id === t.dataset.row);
+    if (row) { row.name = t.value; row.nameFlagged = !t.value.trim(); }
+    sheet.updatedAt = Date.now();
+    return;
+  }
+  if (t.classList.contains('col-title-input')) {
+    const col = sheet.columns.find((c) => c.id === t.dataset.col);
+    if (col) col.title = t.value;
+    sheet.updatedAt = Date.now();
+    return;
+  }
+  if (t.classList.contains('cell-input')) {
+    const row = sheet.rows.find((r) => r.id === t.dataset.row);
+    if (!row) return;
+    const cell = cellOf(row, t.dataset.col);
+    const raw = t.value.trim();
+    const val = parseScore(raw);
+    cell.raw = raw;
+    cell.value = val;
+    cell.flagged = val == null;
+    cell.reviewed = true;
+    sheet.updatedAt = Date.now();
+    t.classList.toggle('flagged', cell.flagged);
+    t.classList.toggle('empty', raw === '');
+    refreshReviewCounters();
+  }
+}
+
+function refreshReviewCounters() {
+  const sheet = state.sheet;
+  const flags = flaggedCells(sheet);
+  const stats = computeStats(sheet, false);
+  $('#review-stats').innerHTML = [
+    statCard('عدد الأشخاص', stats.peopleCount),
+    statCard('عدد المعايير', sheet.columns.length),
+    statCard('خانات تحتاج مراجعة', flags.length, flags.length ? 'warn' : ''),
+    statCard('خانات محسوبة', stats.cellCount)
+  ].join('');
+  $('#review-banner').hidden = flags.length === 0;
+  $('#review-ok').hidden = flags.length > 0;
+  if (flags.length) $('#review-banner-title').textContent = 'خانات محتاجة مراجعة: ' + flags.length;
+  const btn = $('#btn-approve');
+  btn.disabled = flags.length > 0;
+  btn.textContent = flags.length ? 'راجعي ' + flags.length + ' خانة قبل الاعتماد' : 'اعتماد النتائج وحساب المتوسطات';
+}
+
+/* ================= تشغيل المعالجة ================= */
+
+function setProgress(p) {
+  const clamped = Math.max(0, Math.min(100, Math.round(p)));
+  $('#proc-pct').textContent = clamped + '%';
+  $('#proc-ring-fg').style.strokeDashoffset = String(264 - (264 * clamped) / 100);
+}
+
+function setStep(n, label) {
+  $$('.proc-step').forEach((el) => {
+    const i = parseInt(el.dataset.step, 10);
+    el.classList.toggle('done', i < n);
+    el.classList.toggle('active', i === n);
+  });
+  if (label) $('#proc-title').textContent = label;
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { toast('الملف مش صورة'); return; }
+  showScreen('processing');
+  setProgress(2);
+  setStep(1, 'جاري تجهيز الصورة…');
+  $('#proc-preview').hidden = true;
+  try {
+    const img = await loadImage(file);
+    const pre = preprocess(img);
+    const ds = deskew(pre.canvas);
+    const work = ds.canvas;
+    state.canvas = work;
+    state.words = null;
+    state.sourceImage = work.toDataURL('image/png');
+    $('#proc-preview').src = state.sourceImage;
+    $('#proc-preview').hidden = false;
+    setProgress(10);
+    setStep(2, 'جاري قراءة خانات الجدول…');
+
+    ocrProgress = null;
+    let grid = await analyzeWithGrid(work, (done, total) => {
+      setProgress(12 + (done / Math.max(1, total)) * 70);
+    });
+
+    if (!grid.ok) {
+      setStep(2, 'جاري قراءة النص كامل…');
+      const worker = await getWorker();
+      await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+      const res = await worker.recognize(state.sourceImage, {}, { tsv: true });
+      const words = wordsFromTsv(res.data.tsv);
+      state.words = words;
+      setProgress(88);
+      grid = buildGrid(words, {});
+    }
+    setStep(3, 'جاري تنظيم الجدول وحساب المتوسطات…');
+    if (!grid.ok) {
+      toast(grid.reason || 'تعذّرت قراءة الجدول', 4000);
+      showScreen('home');
+      return;
+    }
+    state.sheet = {
+      id: uid(),
+      name: 'كشف ' + friendlyDate(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      maxScore: 10,
+      columns: grid.columns,
+      rows: grid.rows,
+      approved: false
+    };
+    setProgress(100);
+    renderReview();
+    showScreen('review');
+    const flagged = flaggedCells(state.sheet).length;
+    if (grid.notes.length) toast(grid.notes.join(' · '), 3200);
+    else if (flagged) toast('تمت القراءة. فيه ' + flagged + ' خانة محتاجة مراجعة', 3600);
+    else toast('تمت القراءة بنجاح');
+  } catch (err) {
+    console.error(err);
+    toast('حصلت مشكلة أثناء القراءة: ' + (err && err.message ? err.message : err), 4500);
+    showScreen('home');
+  } finally {
+    ocrProgress = null;
+  }
+}
+
+/* ================= التصدير ================= */
+
+function safeName(s) {
+  return (s || 'كشف')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .slice(0, 60)
+    .trim() || 'كشف';
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 5000);
+}
+
+function buildAoa() {
+  const sheet = state.sheet;
+  const stats = computeStats(sheet, state.weighted);
+  const header = ['م', 'الاسم'].concat(sheet.columns.map((c) => c.title)).concat(['المتوسط']);
+  const aoa = [header];
+  stats.people.forEach((p, i) => {
+    aoa.push([i + 1, p.name || ''].concat(p.values.map((v) => (v == null ? '' : v))).concat([p.avg == null ? '' : Math.round(p.avg * 100) / 100]));
+  });
+  aoa.push(['', 'متوسط المعيار'].concat(stats.colStats.map((c) => (c.avg == null ? '' : Math.round(c.avg * 100) / 100))).concat([stats.overall == null ? '' : Math.round(stats.overall * 100) / 100]));
+  return { aoa, stats };
+}
+
+function exportXlsx() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  try {
+    const { aoa, stats } = buildAoa();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 5 }, { wch: 24 }].concat(sheet.columns.map(() => ({ wch: 12 }))).concat([{ wch: 12 }]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'البيانات');
+
+    const info = [
+      ['محلل كشوف التقييمات', ''],
+      ['اسم الكشف', sheet.name],
+      ['التاريخ', arDate(sheet.updatedAt || sheet.createdAt)],
+      ['عدد الأشخاص', stats.peopleCount],
+      ['عدد المعايير', sheet.columns.length],
+      ['المتوسط العام', stats.overall == null ? '' : Math.round(stats.overall * 100) / 100],
+      ['المتوسط الموزون', stats.weightedOverall == null ? '' : Math.round(stats.weightedOverall * 100) / 100],
+      ['', ''],
+      ['المعيار', 'الوزن'],
+    ];
+    sheet.columns.forEach((c) => info.push([c.title, Number(c.weight) || 0]));
+    const ws2 = XLSX.utils.aoa_to_sheet(info);
+    ws2['!cols'] = [{ wch: 26 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, ws2, 'الملخص');
+    wb.Workbook = { Views: [{ RTL: true }] };
+
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+    downloadBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), safeName(sheet.name) + '.xlsx');
+    toast('تم تنزيل ملف Excel');
+  } catch (err) {
+    console.error(err);
+    toast('تعذّر تصدير Excel: ' + (err && err.message ? err.message : err), 4000);
+  }
+}
+
+function buildPdfDom() {
+  const sheet = state.sheet;
+  const stats = computeStats(sheet, state.weighted);
+  const weightedOn = state.weighted && stats.weightedOverall != null;
+  const rows = stats.people.map((p, i) => {
+    const cells = p.values.map((v) => '<td>' + (v == null ? '—' : fmt(v)) + '</td>').join('');
+    return '<tr><td>' + (i + 1) + '</td><td class="name-cell">' + esc(p.name || 'بدون اسم') + '</td>' + cells +
+      '<td><b>' + fmt(p.score) + '</b></td></tr>';
+  }).join('');
+  const head = '<tr><th>#</th><th>الاسم</th>' + sheet.columns.map((c) => '<th>' + esc(c.title) + '</th>').join('') + '<th>المتوسط</th></tr>';
+  const foot = '<tr><td></td><td class="name-cell">متوسط كل معيار</td>' +
+    stats.colStats.map((c) => '<td>' + fmt(c.avg) + '</td>').join('') + '<td>' + fmt(stats.overall) + '</td></tr>';
+
+  const html =
+    '<div class="pdf-page">' +
+    '<h1>' + esc(sheet.name) + '</h1>' +
+    '<div class="pdf-sub">تقرير كشف تقييم · ' + esc(arDate(sheet.updatedAt || sheet.createdAt)) + ' · محلل كشوف التقييمات</div>' +
+    '<div class="pdf-kpis">' +
+    '<div class="pdf-kpi"><div class="k">المتوسط العام</div><div class="v">' + fmt(stats.overall) + '</div></div>' +
+    '<div class="pdf-kpi"><div class="k">عدد الأشخاص</div><div class="v">' + stats.peopleCount + '</div></div>' +
+    '<div class="pdf-kpi"><div class="k">عدد المعايير</div><div class="v">' + sheet.columns.length + '</div></div>' +
+    '<div class="pdf-kpi"><div class="k">' + (weightedOn ? 'المتوسط الموزون' : 'الأعلى') + '</div><div class="v">' +
+    (weightedOn ? fmt(stats.weightedOverall) : (stats.top ? fmt(stats.top.score) : '—')) + '</div></div>' +
+    '</div>' +
+    '<table><thead>' + head + '</thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table>' +
+    '<div class="pdf-foot">الأوزان: ' + sheet.columns.map((c) => esc(c.title) + '=' + (Number(c.weight) || 0)).join(' · ') + '</div>' +
+    '<div class="pdf-foot">تم إنشاء التقرير على الجهاز بدون رفع الصورة لأي سيرفر.</div>' +
+    '</div>';
+  const stage = $('#pdf-stage');
+  stage.innerHTML = html;
+  return stage.firstElementChild;
+}
+
+async function exportPdf() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  const btn = $('#btn-export-pdf');
+  btn.disabled = true;
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const node = buildPdfDom();
+    const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', logging: false });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const pageW = 210, pageH = 297;
+    const imgW = pageW;
+    const imgH = (canvas.height * imgW) / canvas.width;
+    const img = canvas.toDataURL('image/jpeg', 0.94);
+    let posY = 0;
+    pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
+    let remaining = imgH - pageH;
+    while (remaining > 1) {
+      posY -= pageH;
+      pdf.addPage();
+      pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
+      remaining -= pageH;
+    }
+    downloadBlob(pdf.output('blob'), safeName(sheet.name) + '.pdf');
+    $('#pdf-stage').innerHTML = '';
+    toast('تم تنزيل ملف PDF');
+  } catch (err) {
+    console.error(err);
+    toast('تعذّر تصدير PDF: ' + (err && err.message ? err.message : err), 4000);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ================= الكشوف السابقة ================= */
+
+function readHistory() {
+  try {
+    const raw = localStorage.getItem(CFG.historyKey);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function writeHistory(arr) {
+  try {
+    localStorage.setItem(CFG.historyKey, JSON.stringify(arr.slice(0, CFG.historyLimit)));
+  } catch (e) { toast('مساحة التخزين على الجهاز ممتلئة'); }
+}
+
+function saveCurrentSheet() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  const stats = computeStats(sheet, state.weighted);
+  const rec = {
+    id: sheet.id,
+    name: sheet.name,
+    createdAt: sheet.createdAt,
+    updatedAt: Date.now(),
+    maxScore: sheet.maxScore,
+    columns: sheet.columns,
+    rows: sheet.rows,
+    overall: stats.overall,
+    peopleCount: stats.peopleCount
+  };
+  const arr = readHistory().filter((r) => r.id !== rec.id);
+  arr.unshift(rec);
+  writeHistory(arr);
+  renderHistory();
+  renderHomeRecent();
+  toast('تم الحفظ في الكشوف السابقة');
+}
+
+function renderHistory() {
+  const arr = readHistory();
+  $('#history-count').textContent = arr.length ? arr.length + ' كشف' : '';
+  const list = $('#history-list');
+  if (!arr.length) {
+    list.innerHTML = '<div class="empty-state">مفيش كشوف محفوظة لحد الآن.<br>بعد ما تعتمدي كشف، اضغطي «حفظ في الكشوف السابقة».</div>';
+    return;
+  }
+  list.innerHTML = arr.map((r) =>
+    '<div class="history-item"><div class="top"><div><div class="name">' + esc(r.name) + '</div>' +
+    '<div class="meta">' + esc(arDate(r.createdAt)) + ' · ' + (r.peopleCount || 0) + ' شخص · ' + (r.columns ? r.columns.length : 0) + ' معيار</div></div>' +
+    '<div class="avg">' + (r.overall == null ? '—' : fmt(r.overall)) + '</div></div>' +
+    '<div class="row2"><button class="btn small" data-open="' + r.id + '" type="button">فتح</button>' +
+    '<button class="btn small ghost" data-del="' + r.id + '" type="button">حذف</button></div></div>'
+  ).join('');
+}
+
+function renderHomeRecent() {
+  const arr = readHistory().slice(0, 3);
+  const el = $('#home-recent');
+  if (!arr.length) { el.innerHTML = '<p class="muted small">مفيش كشوف سابقة بعد.</p>'; return; }
+  el.innerHTML = arr.map((r) =>
+    '<div class="recent-item" data-open="' + r.id + '"><div><div class="name">' + esc(r.name) + '</div>' +
+    '<div class="meta">' + esc(arDate(r.createdAt)) + ' · ' + (r.peopleCount || 0) + ' شخص</div></div>' +
+    '<div class="avg">' + (r.overall == null ? '—' : fmt(r.overall)) + '</div></div>'
+  ).join('');
+}
+
+function openSheet(id) {
+  const rec = readHistory().find((r) => r.id === id);
+  if (!rec) return;
+  state.sheet = {
+    id: rec.id, name: rec.name, createdAt: rec.createdAt, updatedAt: rec.updatedAt,
+    maxScore: rec.maxScore || 10, columns: rec.columns, rows: rec.rows, approved: true
+  };
+  renderReview();
+  renderResults();
+  showScreen('results');
+}
+
+/* ================= التهيئة ================= */
+
+function bind() {
+  $('#btn-camera').addEventListener('click', () => $('#input-camera').click());
+  $('#btn-gallery').addEventListener('click', () => $('#input-gallery').click());
+  $('#input-camera').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
+  $('#input-gallery').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
+
+  $('#btn-manual').addEventListener('click', () => {
+    state.sheet = newSheet({ name: 'كشف يدوي', columns: 5, rows: [{ id: uid(), name: '', cells: {} }] });
+    renderReview();
+    showScreen('review');
+  });
+
+  $('#btn-history').addEventListener('click', () => { renderHistory(); showScreen('history'); });
+  $('#btn-cancel-proc').addEventListener('click', () => showScreen('home'));
+  $$('[data-go]').forEach((b) => b.addEventListener('click', () => {
+    const target = b.dataset.go;
+    if (target === 'review') renderReview();
+    if (target === 'home') renderHomeRecent();
+    showScreen(target);
+  }));
+
+  $('#review-table').addEventListener('input', onReviewInput);
+  $('#sheet-name').addEventListener('input', (e) => {
+    if (state.sheet) { state.sheet.name = e.target.value; state.sheet.updatedAt = Date.now(); }
+  });
+
+  $('#btn-add-row').addEventListener('click', () => {
+    if (!state.sheet) return;
+    state.sheet.rows.push({ id: uid(), name: '', cells: {}, nameFlagged: true });
+    renderReview();
+  });
+  $('#btn-add-col').addEventListener('click', () => {
+    if (!state.sheet) return;
+    const col = newColumn('معيار ' + (state.sheet.columns.length + 1));
+    state.sheet.columns.push(col);
+    state.sheet.rows.forEach((r) => { r.cells[col.id] = { raw: '', value: null, conf: 0, flagged: true, reviewed: false }; });
+    renderReview();
+  });
+  $('#btn-structure').addEventListener('click', () => {
+    const p = $('#structure-panel');
+    p.hidden = !p.hidden;
+    if (!p.hidden && state.sheet) {
+      $('#struct-cols').value = state.sheet.columns.length;
+      $('#struct-max').value = state.sheet.maxScore || 10;
+    }
+  });
+  $('#btn-rebuild').addEventListener('click', async () => {
+    const n = parseInt($('#struct-cols').value, 10);
+    const mx = parseFloat($('#struct-max').value);
+    let grid = null;
+    if (state.words) {
+      grid = buildGrid(state.words, { forceCols: n > 0 ? n : 0 });
+    } else if (state.canvas) {
+      toast('جاري إعادة قراءة الجدول…');
+      grid = await analyzeWithGrid(state.canvas, null);
+    }
+    if (!grid || !grid.ok) { toast((grid && grid.reason) || 'مفيش صورة متاحة لإعادة التنظيم', 3500); return; }
+    state.sheet.columns = grid.columns;
+    state.sheet.rows = grid.rows;
+    state.sheet.maxScore = isFinite(mx) && mx > 0 ? mx : 10;
+    renderReview();
+    toast('تم إعادة تنظيم الجدول');
+  });
+
+  $('#btn-review-accept-all').addEventListener('click', () => {
+    const sheet = state.sheet;
+    if (!sheet) return;
+    sheet.rows.forEach((r) => sheet.columns.forEach((c) => {
+      const cell = cellOf(r, c.id);
+      if (cell.flagged) { cell.flagged = false; cell.reviewed = true; }
+    }));
+    sheet.rows.forEach((r) => { r.nameFlagged = false; });
+    renderReview();
+    toast('تم تأكيد الخانات المعلّمة');
+  });
+
+  $('#btn-review-next').addEventListener('click', () => {
+    const first = $('#review-table .cell-input.flagged, #review-table .name-input.flagged');
+    if (first) {
+      first.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      first.focus({ preventScroll: true });
+      first.select && first.select();
+    }
+  });
+
+  $('#btn-approve').addEventListener('click', () => {
+    const sheet = state.sheet;
+    if (!sheet) return;
+    if (flaggedCells(sheet).length) { toast('فيه خانات محتاجة مراجعة الأول'); return; }
+    sheet.approved = true;
+    sheet.updatedAt = Date.now();
+    renderResults();
+    showScreen('results');
+    saveCurrentSheet();
+  });
+
+  $('#toggle-weighted').addEventListener('change', (e) => {
+    state.weighted = e.target.checked;
+    renderResults();
+  });
+  $('#weights-grid').addEventListener('input', (e) => {
+    const id = e.target.dataset.weight;
+    if (!id || !state.sheet) return;
+    const col = state.sheet.columns.find((c) => c.id === id);
+    if (!col) return;
+    const v = parseFloat(e.target.value);
+    col.weight = isFinite(v) && v >= 0 ? v : 1;
+    state.sheet.updatedAt = Date.now();
+    renderResults();
+  });
+
+  $('#btn-export-xlsx').addEventListener('click', exportXlsx);
+  $('#btn-export-pdf').addEventListener('click', exportPdf);
+  $('#btn-save-sheet').addEventListener('click', saveCurrentSheet);
+
+  $('#history-list').addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open]');
+    const del = e.target.closest('[data-del]');
+    if (open) openSheet(open.dataset.open);
+    if (del) {
+      const id = del.dataset.del;
+      writeHistory(readHistory().filter((r) => r.id !== id));
+      renderHistory();
+      renderHomeRecent();
+      toast('تم الحذف');
+    }
+  });
+  $('#home-recent').addEventListener('click', (e) => {
+    const item = e.target.closest('[data-open]');
+    if (item) openSheet(item.dataset.open);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.screen === 'history') { renderHomeRecent(); showScreen('home'); }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bind();
+  renderHomeRecent();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+});
+
+/* ================= كشف شبكة الجدول (خطوط الورقة) ================= */
+
+function otsuThreshold(hist, total) {
+  let sum = 0;
+  for (let v = 0; v < 256; v++) sum += v * hist[v];
+  let sumB = 0, wB = 0, maxVar = -1, thr = 127;
+  for (let v = 0; v < 256; v++) {
+    wB += hist[v];
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += v * hist[v];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > maxVar) { maxVar = between; thr = v; }
+  }
+  return thr;
+}
+
+/* يحوّل مصفوفة كثافة إلى مراكز خطوط */
+function lineCenters(scores, minScore, mergeGap) {
+  const out = [];
+  let run = null;
+  for (let i = 0; i < scores.length; i++) {
+    if (scores[i] >= minScore) {
+      if (!run) run = { start: i, end: i };
+      else run.end = i;
+    } else if (run) {
+      out.push(Math.round((run.start + run.end) / 2));
+      run = null;
+    }
+  }
+  if (run) out.push(Math.round((run.start + run.end) / 2));
+  const merged = [];
+  out.forEach((c) => {
+    if (merged.length && c - merged[merged.length - 1] <= mergeGap) {
+      merged[merged.length - 1] = Math.round((merged[merged.length - 1] + c) / 2);
+    } else merged.push(c);
+  });
+  return merged;
+}
+
+function darkMap(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const w = canvas.width, h = canvas.height;
+  const img = ctx.getImageData(0, 0, w, h).data;
+  const gray = new Uint8Array(w * h);
+  const hist = new Uint32Array(256);
+  for (let i = 0, j = 0; i < img.length; i += 4, j++) {
+    const g = img[i];
+    gray[j] = g;
+    hist[g]++;
+  }
+  const thr = otsuThreshold(hist, w * h);
+  const dark = new Uint8Array(w * h);
+  for (let j = 0; j < gray.length; j++) dark[j] = gray[j] < thr ? 1 : 0;
+  return { w, h, dark, thr };
+}
+
+/* يستخرج نطاقات الصفوف وأعمدة كل نطاق */
+function detectBands(canvas) {
+  const { w, h, dark } = darkMap(canvas);
+  const rowScore = new Uint32Array(h);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    const base = y * w;
+    for (let x = 0; x < w; x++) s += dark[base + x];
+    rowScore[y] = s;
+  }
+  let rowMax = 0;
+  for (let y = 0; y < h; y++) if (rowScore[y] > rowMax) rowMax = rowScore[y];
+  if (rowMax < w * 0.25) return { ok: false, reason: 'لم نجد خطوط جدول واضحة' };
+  const ys = lineCenters(rowScore, Math.max(rowMax * 0.45, w * 0.22), 6);
+  if (ys.length < 3) return { ok: false, reason: 'الجدول مش واضح الخطوط' };
+
+  const bands = [];
+  for (let i = 0; i < ys.length - 1; i++) {
+    const y0 = ys[i], y1 = ys[i + 1];
+    if (y1 - y0 < 18) continue;
+    const colScore = new Uint32Array(w);
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let y = y0 + 1; y < y1; y++) s += dark[y * w + x];
+      colScore[x] = s;
+    }
+    let colMax = 0;
+    for (let x = 0; x < w; x++) if (colScore[x] > colMax) colMax = colScore[x];
+    const bandH = y1 - y0;
+    const xs = lineCenters(colScore, Math.max(colMax * 0.6, bandH * 0.5), 8);
+    if (xs.length < 2) continue;
+    bands.push({ y0, y1, xs });
+  }
+  if (!bands.length) return { ok: false, reason: 'لم نجد خلايا الجدول' };
+  return { ok: true, ys, bands, w, h };
+}
+
+/* يقصّ خانة ويكبّرها ويحوّلها لصورة ثنائية واضحة */
+function cropCell(canvas, x0, y0, x1, y1, opts) {
+  opts = opts || {};
+  const pad = Math.max(8, Math.round(Math.min(x1 - x0, y1 - y0) * 0.09));
+  const sx = Math.max(0, x0 + pad), sy = Math.max(0, y0 + pad);
+  const sw = Math.max(1, x1 - x0 - pad * 2), sh = Math.max(1, y1 - y0 - pad * 2);
+  const scale = opts.scale || Math.min(4, Math.max(2, 110 / sh));
+  const out = document.createElement('canvas');
+  out.width = Math.round(sw * scale) + 24;
+  out.height = Math.round(sh * scale) + 24;
+  const c = out.getContext('2d', { willReadFrequently: true });
+  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, out.width, out.height);
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(canvas, sx, sy, sw, sh, 12, 12, sw * scale, sh * scale);
+  if (opts.bin !== false) {
+    const data = c.getImageData(0, 0, out.width, out.height);
+    const px = data.data;
+    const thr = opts.thr || 170;
+    for (let i = 0; i < px.length; i += 4) {
+      const v = px[i] < thr ? 0 : 255;
+      px[i] = px[i + 1] = px[i + 2] = v;
+      px[i + 3] = 255;
+    }
+    c.putImageData(data, 0, 0);
+  }
+  return out.toDataURL('image/png');
+}
+
+/* قراءة الخانات، مع إعادة محاولة للخانات اللي مش واضحة */
+async function ocrAll(cellList, onProgress) {
+  const worker = await getWorker();
+  const results = new Array(cellList.length);
+
+  async function pass(indices, makeImage, params) {
+    await worker.setParameters(params);
+    for (let k = 0; k < indices.length; k++) {
+      const i = indices[k];
+      let text = '', conf = 0;
+      try {
+        const res = await worker.recognize(makeImage(cellList[i]), {}, { text: true, tsv: true });
+        const ws = wordsFromTsv(res.data.tsv);
+        text = (ws.length ? ws.map((x) => x.text).join(' ') : (res.data.text || '')).replace(/\s+/g, ' ').trim();
+        conf = res.data.confidence || 0;
+      } catch (e) { text = ''; conf = 0; }
+      const prev = results[i];
+      if (!prev || (text && conf > (prev.conf || 0)) || (!prev.text && text)) results[i] = { text, conf };
+      if (onProgress) onProgress(indices.length < cellList.length ? cellList.length : k + 1, cellList.length);
+    }
+  }
+
+  const all = cellList.map((_, i) => i);
+  await pass(all, (c) => c.dataUrl, { tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
+  if (onProgress) onProgress(cellList.length, cellList.length);
+
+  const weak = [];
+  results.forEach((r, i) => { if (!r || !r.text || r.conf < CFG.confFlag) weak.push(i); });
+  if (weak.length) {
+    // محاولة ثانية: نمط النص المتفرّق (بيقرأ الكلمات القصيرة اللي PSM 7 بيتجاهلها)
+    await pass(weak, (c) => c.dataUrl, { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    // محاولة ثالثة: تكبير أكبر وعتبة أعلى
+    let still = weak.filter((i) => !results[i] || !results[i].text || results[i].conf < CFG.confFlag);
+    if (still.length) {
+      await pass(still, (c) => cropCell(c._canvas, c.x0, c.y0, c.x1, c.y1, { scale: 3.5, thr: 200 }),
+        { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    }
+    // محاولة رابعة: بدون ثنائية ونمط كتلة
+    still = weak.filter((i) => !results[i] || !results[i].text || results[i].conf < CFG.confFlag);
+    if (still.length) {
+      await pass(still, (c) => cropCell(c._canvas, c.x0, c.y0, c.x1, c.y1, { scale: 3, bin: false }),
+        { tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+    }
+  }
+  return results.map((r) => r || { text: '', conf: 0 });
+}
+
+function overlapRatio(a0, a1, b0, b1) {
+  const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
+  if (hi <= lo) return 0;
+  return (hi - lo) / Math.min(a1 - a0, b1 - b0);
+}
+
+/* المسار الأساسي: شبكة + قراءة خانة خانة */
+async function analyzeWithGrid(canvas, onProgress) {
+  const det = detectBands(canvas);
+  if (!det.ok) return { ok: false, reason: det.reason };
+
+  const cells = [];
+  det.bands.forEach((b, bi) => {
+    for (let i = 0; i < b.xs.length - 1; i++) {
+      const x0 = b.xs[i], x1 = b.xs[i + 1];
+      if (x1 - x0 < 24 || b.y1 - b.y0 < 16) continue;
+      cells.push({ band: bi, x0, x1, y0: b.y0, y1: b.y1 });
+    }
+  });
+  if (!cells.length) return { ok: false, reason: 'لم نجد خانات صالحة' };
+  if (cells.length > 300) return { ok: false, reason: 'الجدول كبير جدًا للمعالجة، جرّبي صورة أوضح' };
+
+  cells.forEach((c) => { c._canvas = canvas; c.dataUrl = cropCell(canvas, c.x0, c.y0, c.x1, c.y1); });
+  const ocr = await ocrAll(cells, onProgress);
+  cells.forEach((c, i) => { c.text = ocr[i].text; c.conf = ocr[i].conf; c.value = parseScore(c.text); });
+
+  // أعمدة مرجعية من النطاق الأوسع تقسيمًا
+  const widths = {};
+  det.bands.forEach((b) => { widths[b.xs.length] = (widths[b.xs.length] || 0) + 1; });
+  let bestCount = 0, bestFreq = 0;
+  Object.keys(widths).forEach((k) => {
+    const n = parseInt(k, 10);
+    if (widths[k] > bestFreq || (widths[k] === bestFreq && n > bestCount)) { bestFreq = widths[k]; bestCount = n; }
+  });
+  const refBand = det.bands.find((b) => b.xs.length === bestCount) || det.bands[0];
+  const edges = refBand.xs.slice();
+
+  // تصنيف النطاقات: صف بيانات لو أغلب خلاياه أرقام
+  const bandInfo = det.bands.map((b, bi) => {
+    const bcells = cells.filter((c) => c.band === bi);
+    const numeric = bcells.filter((c) => c.value != null).length;
+    return { bi, band: b, cells: bcells, numeric, ratio: bcells.length ? numeric / bcells.length : 0 };
+  });
+  const dataBands = bandInfo.filter((x) => x.ratio >= 0.5 && x.cells.length >= 2);
+  if (!dataBands.length) return { ok: false, reason: 'الخلايا مش مقروءة كأرقام، جرّبي صورة أوضح' };
+  const headerBands = bandInfo.filter((x) => x.ratio < 0.5);
+
+  // عمود الأسماء = العمود اللي أغلب خلاياه نص
+  const colCount = edges.length - 1;
+  const colStats = [];
+  for (let ci = 0; ci < colCount; ci++) {
+    let textCells = 0, total = 0;
+    dataBands.forEach((db) => {
+      db.cells.forEach((c) => {
+        const ov = overlapRatio(c.x0, c.x1, edges[ci], edges[ci + 1]);
+        if (ov > 0.5) { total++; if (c.value == null) textCells++; }
+      });
+    });
+    colStats.push({ ci, textCells, total, ratio: total ? textCells / total : 0 });
+  }
+  let nameCol = -1, bestRatio = 0;
+  colStats.forEach((cs) => { if (cs.ratio > bestRatio) { bestRatio = cs.ratio; nameCol = cs.ci; } });
+  if (bestRatio < 0.5) nameCol = -1;
+
+  // عناوين الأعمدة من النطاقات اللي فوق أول صف بيانات
+  const firstDataBand = dataBands[0].bi;
+  const titles = new Array(colCount).fill('');
+  bandInfo.filter((x) => x.bi < firstDataBand).forEach((hb) => {
+    hb.cells.forEach((c) => {
+      if (!c.text) return;
+      for (let ci = 0; ci < colCount; ci++) {
+        if (overlapRatio(c.x0, c.x1, edges[ci], edges[ci + 1]) > 0.5) {
+          if (c.text.length > titles[ci].length) titles[ci] = c.text;
+          break;
+        }
+      }
+    });
+  });
+
+  // الصفوف
+  const rows = [];
+  dataBands.forEach((db) => {
+    const row = { id: uid(), name: '', nameFlagged: false, cells: {} };
+    const perCol = new Array(colCount).fill(null).map(() => []);
+    db.cells.forEach((c) => {
+      for (let ci = 0; ci < colCount; ci++) {
+        if (overlapRatio(c.x0, c.x1, edges[ci], edges[ci + 1]) > 0.5) { perCol[ci].push(c); break; }
+      }
+    });
+    perCol.forEach((arr, ci) => {
+      const text = arr.map((c) => c.text).join(' ').trim();
+      const conf = arr.length ? Math.min.apply(null, arr.map((c) => c.conf)) : 0;
+      const value = arr.length ? (arr.length === 1 ? arr[0].value : parseScore(text)) : null;
+      if (ci === nameCol) {
+        row.name = text;
+        row.nameFlagged = !text || conf < CFG.confName;
+        return;
+      }
+      const key = 'c' + ci;
+      row.cells[key] = {
+        raw: text, value, conf,
+        flagged: value == null || conf < CFG.confFlag,
+        reviewed: false
+      };
+    });
+    rows.push(row);
+  });
+
+  sanityNames(rows);
+
+  // الأعمدة النهائية: ترتيب من اليمين للشمال لو الكشف عربي
+  const columnIdx = [];
+  for (let ci = 0; ci < colCount; ci++) if (ci !== nameCol) columnIdx.push(ci);
+  const rtlSheet = nameCol === colCount - 1;
+  if (rtlSheet) columnIdx.reverse();
+  let columns = columnIdx.map((ci, n) => ({
+    id: 'c' + ci,
+    title: (titles[ci] || '').trim() || ('معيار ' + (n + 1)),
+    weight: 1
+  }));
+  const keptRows = rows.map((r) => {
+    const cells = {};
+    columns.forEach((c) => { cells[c.id] = r.cells[c.id] || { raw: '', value: null, conf: 0, flagged: true, reviewed: false }; });
+    return { id: r.id, name: r.name, nameFlagged: r.nameFlagged, cells };
+  });
+
+  // تجاهل عمود ترقيم متسلسل
+  let dropId = null;
+  columns.forEach((c) => {
+    if (dropId) return;
+    const vals = keptRows.map((r) => r.cells[c.id] && r.cells[c.id].value).filter((v) => v != null);
+    if (vals.length >= Math.max(3, keptRows.length - 1)) {
+      let seq = true;
+      for (let i = 1; i < vals.length; i++) if (Math.abs(vals[i] - vals[i - 1] - 1) > 0.001) { seq = false; break; }
+      if (seq && vals[0] <= 2) dropId = c.id;
+    }
+  });
+  const notes = [];
+  if (dropId) {
+    notes.push('تم تجاهل عمود ترقيم متسلسل');
+    columns = columns.filter((c) => c.id !== dropId);
+    keptRows.forEach((r) => { delete r.cells[dropId]; });
+  }
+
+  return { ok: true, columns, rows: keptRows, notes, mode: 'grid' };
+}
+
+/* ================= تصحيح ميل الصورة ================= */
+
+function estimateSkew(canvas) {
+  const scale = Math.min(1, 520 / canvas.width);
+  const w = Math.max(1, Math.round(canvas.width * scale));
+  const h = Math.max(1, Math.round(canvas.height * scale));
+  const small = document.createElement('canvas');
+  small.width = w; small.height = h;
+  small.getContext('2d').drawImage(canvas, 0, 0, w, h);
+
+  const tmp = document.createElement('canvas');
+  tmp.width = w; tmp.height = h;
+  const tctx = tmp.getContext('2d', { willReadFrequently: true });
+
+  let bestAngle = 0, bestScore = -1;
+  for (let a = -6; a <= 6.001; a += 0.5) {
+    tctx.save();
+    tctx.fillStyle = '#ffffff';
+    tctx.fillRect(0, 0, w, h);
+    tctx.translate(w / 2, h / 2);
+    tctx.rotate((-a * Math.PI) / 180);
+    tctx.translate(-w / 2, -h / 2);
+    tctx.drawImage(small, 0, 0);
+    tctx.restore();
+    const d = tctx.getImageData(0, 0, w, h).data;
+    const rows = new Float64Array(h);
+    for (let y = 0; y < h; y++) {
+      let s = 0;
+      const base = y * w * 4;
+      for (let x = 0; x < w; x++) if (d[base + x * 4] < 128) s++;
+      rows[y] = s;
+    }
+    let score = 0;
+    for (let y = 0; y < h; y++) score += rows[y] * rows[y];
+    if (score > bestScore) { bestScore = score; bestAngle = a; }
+  }
+  return bestAngle;
+}
+
+function rotateCanvas(canvas, angleDeg) {
+  if (Math.abs(angleDeg) < 0.2) return canvas;
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const w = Math.round(canvas.width * cos + canvas.height * sin);
+  const h = Math.round(canvas.width * sin + canvas.height * cos);
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(rad);
+  ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  return out;
+}
+
+function deskew(canvas) {
+  const angle = estimateSkew(canvas);
+  return { canvas: rotateCanvas(canvas, -angle), angle: angle };
+}
+
+</script>
+</body>
+</html>
