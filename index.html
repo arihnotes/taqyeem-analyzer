@@ -457,6 +457,19 @@ tr.top-row .avg-cell { color: var(--brand-dark); font-weight: 800; }
   box-shadow: 0 8px 20px rgba(18, 140, 126, .28);
 }
 
+/* ===== طباعة على A4 ===== */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body.is-printing > *:not(#pdf-stage) { display: none !important; }
+  body.is-printing #pdf-stage { position: static; inset: auto; display: block; background: #fff; }
+  body.is-printing .pdf-page { width: auto; max-width: 100%; padding: 0; box-shadow: none; border-radius: 0; }
+  body.is-printing .pdf-page h1 { font-size: 20px; }
+  body.is-printing .pdf-page table { font-size: 10.5px; }
+  body.is-printing .pdf-page th, body.is-printing .pdf-page td { padding: 5px 6px; }
+  body.is-printing .pdf-page thead { display: table-header-group; }
+  body.is-printing .pdf-page tr { break-inside: avoid; }
+}
+
 </style>
 </head>
 <body>
@@ -626,6 +639,10 @@ tr.top-row .avg-cell { color: var(--brand-dark); font-weight: 800; }
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         تصدير PDF
       </button>
+      <button id="btn-print" class="btn ghost" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 18H5V9h14v9h-2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        طباعة / حفظ PDF
+      </button>
       <button id="btn-share" class="btn share-btn" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         مشاركة على واتساب
@@ -689,8 +706,10 @@ const state = {
 };
 
 /* ================= أدوات مساعدة ================= */
+/* ===== فحص الأسماء: علامات مشكوك فيها + إعادة قراءة بمحرّك عربي ===== */
 const AR_RE = /[\u0600-\u06FF]/;
 const LAT_RE = /[A-Za-z]/;
+
 function sanityNames(rows) {
   const arabic = rows.filter((r) => AR_RE.test(r.name || '')).length;
   const mostlyArabic = rows.length > 0 && arabic * 2 >= rows.length;
@@ -700,6 +719,78 @@ function sanityNames(rows) {
     if (n.replace(/[^\u0600-\u06FF]/g, '').length < 3) r.nameFlagged = true;
     if (mostlyArabic && LAT_RE.test(n)) r.nameFlagged = true;
   });
+}
+
+let arWorker = null;
+
+async function getArWorker() {
+  if (arWorker) return arWorker;
+  arWorker = await Tesseract.createWorker('ara', 1, {
+    workerPath: CFG.workerPath,
+    corePath: CFG.corePath,
+    langPath: CFG.langPath,
+    errorHandler: (e) => console.warn('ocr-ar', e)
+  });
+  await arWorker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
+  return arWorker;
+}
+
+/* يقرا خانة الاسم بأكتر من طريقة ويرجع أعلى ثقة + هل الطرق متعارضة */
+async function reReadName(cell) {
+  const w = await getArWorker();
+  const V = [
+    { psm: '7',  o: { scale: 3.5, thr: 200, padRatio: 0.09 } },
+    { psm: '11', o: { scale: 3.5, thr: 200, padRatio: 0.09 } },
+    { psm: '7',  o: { scale: 3,   thr: 170, padRatio: 0.18 } },
+    { psm: '11', o: { scale: 3,   thr: 170, padRatio: 0.18 } },
+    { psm: '7',  o: { scale: 3,   bin: false, padRatio: 0.14 } },
+    { psm: '11', o: { scale: 3,   bin: false, padRatio: 0.14 } }
+  ];
+  const got = [];
+  for (const v of V) {
+    try {
+      await w.setParameters({ tessedit_pageseg_mode: v.psm, preserve_interword_spaces: '1' });
+      const res = await w.recognize(cropCell(cell._canvas, cell.x0, cell.y0, cell.x1, cell.y1, v.o), {}, { text: true });
+      const text = (res.data.text || '').replace(/\s+/g, ' ').trim();
+      const conf = res.data.confidence || 0;
+      if (text) got.push({ text: text, conf: conf });
+    } catch (e) { /* نكمّل */ }
+  }
+  if (!got.length) return null;
+  got.sort((a, b) => b.conf - a.conf);
+  const best = got[0];
+  const rival = got.find((g) => g.text !== best.text);
+  const ambiguous = !!rival && (best.conf - rival.conf) < 12;
+  return { text: best.text, conf: best.conf, ambiguous: ambiguous };
+}
+
+/* الأسماء القصيرة أو اللي فيها حروف لاتينية وسط أسماء عربية تتعاد قراءتها */
+async function refineNames(rows, onProgress) {
+  const arabic = rows.filter((r) => AR_RE.test(r.name || '')).length;
+  const mostlyArabic = rows.length > 0 && arabic * 2 >= rows.length;
+  const targets = rows.filter((r) => r._nameCell && mostlyArabic && (
+    !r.name || r.nameFlagged || LAT_RE.test(r.name) || (r.name || '').replace(/[^\u0600-\u06FF]/g, '').length < 3
+  ));
+  let done = 0;
+  for (const r of targets) {
+    try {
+      const best = await reReadName(r._nameCell);
+      const clean = best ? best.text.replace(/[|\\/]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+      const usable = best && clean && AR_RE.test(clean) && !LAT_RE.test(clean);
+      if (usable && !best.ambiguous && best.conf >= CFG.confName) {
+        if (clean !== r.name) { r.name = clean; r.nameConf = best.conf; r.nameFlagged = false; }
+      } else if (usable && !best.ambiguous && best.conf >= 45) {
+        if (clean !== r.name) { r.name = clean; r.nameConf = best.conf; }
+        r.nameFlagged = true;
+      } else {
+        r.nameFlagged = true;
+      }
+    } catch (e) { console.warn('name re-read', e); }
+    done++;
+    if (onProgress) onProgress(done, targets.length);
+  }
+  rows.forEach((r) => { delete r._nameCell; });
+  sanityNames(rows);
 }
 
 
@@ -1414,6 +1505,157 @@ function setStep(n, label) {
   if (label) $('#proc-title').textContent = label;
 }
 
+/* ================= مسار الكشوف الواسعة (50 طفل × عشرات الأعمدة) ================= */
+/* قراءة واحدة للصفحة كاملة، وتوزيع الكلمات على خانات الجدول بالإحداثيات */
+
+function bandCellWords(words, band, edges) {
+  const out = [];
+  for (let i = 0; i < edges.length - 1; i++) {
+    const x0 = edges[i], x1 = edges[i + 1];
+    const ws = words.filter((w) => w.cy > band.y0 && w.cy < band.y1 && w.cx >= x0 && w.cx < x1);
+    ws.sort((a, b) => b.cx - a.cx);
+    const text = ws.map((w) => w.text).join(' ').replace(/\s+/g, ' ').trim();
+    const conf = ws.length ? Math.min.apply(null, ws.map((w) => w.conf)) : 0;
+    out.push({ text: text, conf: conf, x0: x0, x1: x1, n: ws.length });
+  }
+  return out;
+}
+
+function numericShare(cells) {
+  if (!cells.length) return 0;
+  let n = 0;
+  cells.forEach((c) => { if (c.text && isNumericToken(c.text)) n++; });
+  return n / cells.length;
+}
+
+async function analyzeWide(canvas, onProgress) {
+  const det = detectBands(canvas);
+  if (!det.ok) return { ok: false, reason: det.reason };
+
+  let edges = null;
+  det.bands.forEach((b) => { if (!edges || b.xs.length > edges.length) edges = b.xs; });
+  if (!edges || edges.length < 3) return { ok: false, reason: 'لم نجد أعمدة واضحة في الكشف' };
+  edges = edges.slice().sort((a, b) => a - b);
+
+  if (onProgress) onProgress(1, 3);
+  const worker = await getWorker();
+  await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  const res = await worker.recognize(canvas.toDataURL('image/png'), {}, { tsv: true });
+  const words = wordsFromTsv(res.data.tsv);
+  if (!words.length) return { ok: false, reason: 'لم نقرأ نصًا واضحًا في الصورة' };
+  state.words = words;
+  if (onProgress) onProgress(2, 3);
+
+  // كل نطاق: خاناته ونسبة الأرقام فيه
+  const info = det.bands.map((b) => {
+    const cells = bandCellWords(words, b, edges);
+    return { band: b, cells: cells, numeric: numericShare(cells) };
+  });
+  const dataIdx = [];
+  info.forEach((x, i) => { if (x.numeric >= 0.5) dataIdx.push(i); });
+  if (!dataIdx.length) return { ok: false, reason: 'لم نتعرّف على صفوف الدرجات' };
+
+  const firstData = dataIdx[0];
+  const headerBands = info.slice(0, firstData).filter((x) => x.numeric < 0.5);
+  const dataBands = dataIdx.map((i) => info[i]);
+
+  // عمود الاسم: أوسع عمود، أو اللي خاناته نص مش أرقام
+  let nameCol = -1, bestW = 0;
+  for (let i = 0; i < edges.length - 1; i++) {
+    const w = edges[i + 1] - edges[i];
+    if (w > bestW) { bestW = w; nameCol = i; }
+  }
+  if (nameCol < 0) return { ok: false, reason: 'لم نجد عمود الأسماء' };
+
+  // رؤوس الأعمدة (الصف السفلي من الرأس) ومجموعاتها (الصف العلوي)
+  const subBand = headerBands.length ? headerBands[headerBands.length - 1] : null;
+  const groupBand = headerBands.length > 1 ? headerBands[headerBands.length - 2] : null;
+
+  const colIdx = [];
+  for (let i = 0; i < edges.length - 1; i++) if (i !== nameCol) colIdx.push(i);
+  // ترتيب من اليمين للشمال لو عمود الاسم على اليمين
+  if (nameCol === edges.length - 2) colIdx.sort((a, b) => b - a);
+
+  const columns = colIdx.map((i, k) => {
+    const t = subBand && subBand.cells[i] ? subBand.cells[i].text : '';
+    const flagged = !t || t.replace(/[^\u0600-\u06FF0-9A-Za-z]/g, '').length < 2;
+    return {
+      id: 'col' + k,
+      title: flagged ? 'عمود ' + (k + 1) : t,
+      titleFlagged: flagged,
+      weight: 1,
+      group: '',
+      _edge: i
+    };
+  });
+
+  // مجموعات الأسابيع من الصف العلوي
+  if (groupBand) {
+    let lastTitle = '', lastFrom = -1;
+    columns.forEach((c, k) => {
+      const cell = groupBand.cells[c._edge];
+      const t = cell && cell.text ? cell.text : '';
+      if (t && t !== lastTitle) { lastTitle = t; lastFrom = k; }
+      c.group = lastTitle || '';
+    });
+  }
+
+  const rows = dataBands.map((db) => {
+    const nameCell = db.cells[nameCol];
+    const row = {
+      id: uid(),
+      name: nameCell ? nameCell.text : '',
+      nameFlagged: !nameCell || !nameCell.text || nameCell.conf < CFG.confName,
+      cells: {}
+    };
+    columns.forEach((c) => {
+      const cell = db.cells[c._edge];
+      const raw = cell ? cell.text : '';
+      const value = parseScore(raw);
+      row.cells[c.id] = {
+        raw: raw,
+        value: value,
+        conf: cell ? cell.conf : 0,
+        flagged: value == null || (cell ? cell.conf : 0) < CFG.confFlag,
+        reviewed: false
+      };
+    });
+    return row;
+  });
+
+  if (onProgress) onProgress(3, 3);
+
+  // إعادة قراءة الخانات المعلّمة فقط (بحد أقصى 30) بخانة مصغّرة أوضح
+  const flaggedList = [];
+  rows.forEach((r) => columns.forEach((c) => {
+    if (r.cells[c.id].flagged && flaggedList.length < 30) {
+      const cell = dataBands[rows.indexOf(r)].cells[c._edge];
+      flaggedList.push({ row: r, col: c, box: cell });
+    }
+  }));
+  if (flaggedList.length) {
+    try {
+      const worker2 = await getWorker();
+      for (const item of flaggedList) {
+        const band = dataBands[rows.indexOf(item.row)].band;
+        await worker2.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
+        const img = cropCell(canvas, item.box.x0, band.y0, item.box.x1, band.y1, { scale: 3, thr: 180 });
+        const r2 = await worker2.recognize(img, {}, { text: true });
+        const txt = (r2.data.text || '').replace(/\s+/g, ' ').trim();
+        const val = parseScore(txt);
+        if (val != null && (r2.data.confidence || 0) >= 40) {
+          const cell = item.row.cells[item.col.id];
+          cell.raw = txt; cell.value = val; cell.conf = r2.data.confidence || 0; cell.flagged = false;
+        }
+      }
+    } catch (e) { console.warn('wide refine', e); }
+  }
+
+  columns.forEach((c) => { delete c._edge; });
+  sanityNames(rows);
+  return { ok: true, columns: columns, rows: rows, wide: true };
+}
+
 async function handleFile(file) {
   if (!file) return;
   if (!/^image\//.test(file.type)) { toast('الملف مش صورة'); return; }
@@ -1425,7 +1667,25 @@ async function handleFile(file) {
     const img = await loadImage(file);
     const pre = preprocess(img);
     const ds = deskew(pre.canvas);
-    const work = ds.canvas;
+    let work = ds.canvas;
+    let wide = false;
+    try {
+      const probe = detectBands(work);
+      if (probe.ok) {
+        let maxXs = 0;
+        probe.bands.forEach((b) => { if (b.xs.length > maxXs) maxXs = b.xs.length; });
+        wide = probe.bands.length * Math.max(0, maxXs - 1) > 120;
+      }
+    } catch (e) { /* نكمّل بالمسار العادي */ }
+    if (wide) {
+      const oldMax = CFG.maxDim;
+      try {
+        CFG.maxDim = 2600;
+        const pre2 = preprocess(img);
+        work = deskew(pre2.canvas).canvas;
+      } catch (e) { wide = false; }
+      CFG.maxDim = oldMax;
+    }
     state.canvas = work;
     state.words = null;
     state.sourceImage = work.toDataURL('image/png');
@@ -1435,9 +1695,17 @@ async function handleFile(file) {
     setStep(2, 'جاري قراءة خانات الجدول…');
 
     ocrProgress = null;
-    let grid = await analyzeWithGrid(work, (done, total) => {
-      setProgress(12 + (done / Math.max(1, total)) * 70);
-    });
+    let grid;
+    if (wide) {
+      setStep(2, 'جاري قراءة الكشف الواسع…');
+      grid = await analyzeWide(work, (done, total) => {
+        setProgress(12 + (done / Math.max(1, total)) * 70);
+      });
+    } else {
+      grid = await analyzeWithGrid(work, (done, total) => {
+        setProgress(12 + (done / Math.max(1, total)) * 70);
+      });
+    }
 
     if (!grid.ok) {
       setStep(2, 'جاري قراءة النص كامل…');
@@ -1660,6 +1928,27 @@ async function shareResults() {
   }
 }
 
+/* ================= طباعة / حفظ PDF ================= */
+
+function printSheet() {
+  const sheet = state.sheet;
+  if (!sheet) return;
+  try {
+    buildPdfDom();
+    document.body.classList.add('is-printing');
+    const cleanup = () => {
+      document.body.classList.remove('is-printing');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => { window.print(); }, 80);
+  } catch (err) {
+    document.body.classList.remove('is-printing');
+    console.error(err);
+    toast('تعذّرت الطباعة: ' + (err && err.message ? err.message : err), 4000);
+  }
+}
+
 /* ================= الكشوف السابقة ================= */
 
 function readHistory() {
@@ -1856,6 +2145,8 @@ function bind() {
   $('#btn-export-pdf').addEventListener('click', exportPdf);
   const shareBtn = $('#btn-share');
   if (shareBtn) shareBtn.addEventListener('click', shareResults);
+  const printBtn = $('#btn-print');
+  if (printBtn) printBtn.addEventListener('click', printSheet);
   $('#btn-save-sheet').addEventListener('click', saveCurrentSheet);
 
   $('#history-list').addEventListener('click', (e) => {
@@ -1988,7 +2279,8 @@ function detectBands(canvas) {
 /* يقصّ خانة ويكبّرها ويحوّلها لصورة ثنائية واضحة */
 function cropCell(canvas, x0, y0, x1, y1, opts) {
   opts = opts || {};
-  const pad = Math.max(8, Math.round(Math.min(x1 - x0, y1 - y0) * 0.09));
+  const padRatio = (opts.padRatio == null) ? 0.09 : opts.padRatio;
+  const pad = Math.max(8, Math.round(Math.min(x1 - x0, y1 - y0) * padRatio));
   const sx = Math.max(0, x0 + pad), sy = Math.max(0, y0 + pad);
   const sw = Math.max(1, x1 - x0 - pad * 2), sh = Math.max(1, y1 - y0 - pad * 2);
   const scale = opts.scale || Math.min(4, Math.max(2, 110 / sh));
@@ -2157,6 +2449,7 @@ async function analyzeWithGrid(canvas, onProgress) {
       const value = arr.length ? (arr.length === 1 ? arr[0].value : parseScore(text)) : null;
       if (ci === nameCol) {
         row.name = text;
+        row._nameCell = arr[0] || null;
         row.nameFlagged = !text || conf < CFG.confName;
         return;
       }
@@ -2170,6 +2463,7 @@ async function analyzeWithGrid(canvas, onProgress) {
     rows.push(row);
   });
 
+  await refineNames(rows, onProgress);
   sanityNames(rows);
 
   // الأعمدة النهائية: ترتيب من اليمين للشمال لو الكشف عربي
