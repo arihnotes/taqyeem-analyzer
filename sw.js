@@ -1,5 +1,5 @@
 /* تخزين مؤقت: الشبكة أولًا، والنسخة المحفوظة كخطة بديلة */
-const CACHE = 'taqyeem-v4';
+const CACHE = 'taqyeem-v5';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
