@@ -1141,7 +1141,7 @@ html[data-theme="dark"] .ref-body { background: #101614; }
           <p class="about-ver">الإصدار <span id="about-version">—</span></p>
         </div>
       </div>
-      <p class="about-p">تطبيق بيقرا كشوف التقييمات من صورة: يستخرج الأسماء والدرجات، يحسب متوسط كل معيار ومتوسط كل طالب والمتوسط العام، ويطلع النتائج في ملف Excel أو PDF جاهز للطباعة على A4.</p>
+      <p class="about-p">تطبيق لإدخال درجات الكشف بسرعة: شبكة بتتولّد على عدد الطلاب والأعمدة اللي تكتبيهم، ولوحة أرقام كبيرة تكتب الرقم وتنقلك للخانة اللي بعدها، ويحسب متوسط كل معيار ومتوسط كل طالب والمتوسط العام، ويطلع النتائج في ملف Excel أو PDF جاهز للطباعة على A4. الصورة اختيارية وللعرض كمرجع بس — التطبيق مش بيقرا الدرجات من الصورة.</p>
       <div class="about-note">
         <strong>الخصوصية</strong>
         <p>كل القراءة والحساب بيحصلوا على جهازك. مفيش أي صورة أو اسم بيترفع لأي سيرفر، والتطبيق مش محتاج نت بعد ما يتحمّل.</p>
@@ -3337,7 +3337,7 @@ function buildPdfDom() {
       '<td><b>' + fmt(p.score) + '</b></td></tr>';
   }).join('');
   const head = '<tr><th>#</th><th>الاسم</th>' + sheet.columns.map((c) => '<th>' + esc(c.title) + '</th>').join('') + '<th>المتوسط</th></tr>';
-  const foot = '<tr><td></td><td class="name-cell">متوسط كل معيار</td>' +
+  const foot = '<tr class="foot-row"><td></td><td class="name-cell">متوسط كل معيار</td>' +
     stats.colStats.map((c) => '<td>' + fmt(c.avg) + '</td>').join('') + '<td>' + fmt(stats.overall) + '</td></tr>';
 
   const html =
@@ -3351,7 +3351,7 @@ function buildPdfDom() {
     '<div class="pdf-kpi"><div class="k">' + (weightedOn ? 'المتوسط الموزون' : 'الأعلى') + '</div><div class="v">' +
     (weightedOn ? fmt(stats.weightedOverall) : (stats.top ? fmt(stats.top.score) : '—')) + '</div></div>' +
     '</div>' +
-    '<table><thead>' + head + '</thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table>' +
+    '<table><thead>' + head + '</thead><tbody>' + rows + foot + '</tbody></table>' +
     '<div class="pdf-foot">الأوزان: ' + sheet.columns.map((c) => esc(c.title) + '=' + (Number(c.weight) || 0)).join(' · ') + '</div>' +
     '<div class="pdf-foot">تم إنشاء التقرير على الجهاز بدون رفع الصورة لأي سيرفر.</div>' +
     '</div>';
@@ -3365,24 +3365,56 @@ const APP_URL = 'https://arihnotes.github.io/taqyeem-analyzer/';
 async function makePdfBlob() {
   const sheet = state.sheet;
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  const node = buildPdfDom();
-  const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', logging: false });
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
   const pageW = 210, pageH = 297;
-  const imgW = pageW;
-  const imgH = (canvas.height * imgW) / canvas.width;
-  const img = canvas.toDataURL('image/jpeg', 0.94);
-  let posY = 0;
-  pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
-  let remaining = imgH - pageH;
-  while (remaining > 1) {
-    posY -= pageH;
-    pdf.addPage();
-    pdf.addImage(img, 'JPEG', 0, posY, imgW, imgH, undefined, 'FAST');
-    remaining -= pageH;
-  }
-  $('#pdf-stage').innerHTML = '';
+  const stage = $('#pdf-stage');
+  const CAPTURE_W = 1240;
+  const prevWidth = stage.style.width;
+  stage.style.width = CAPTURE_W + 'px';
+  const full = buildPdfDom();
+  const table = full.querySelector('table');
+  const body = table.tBodies[0];
+  const rows = Array.from(body.rows);
+  const headH = Array.from(full.children)
+    .filter((el) => el.tagName !== 'TABLE')
+    .reduce((acc, el) => acc + el.getBoundingClientRect().height + 6, 0)
+    + (table.tHead ? table.tHead.getBoundingClientRect().height : 0)
+    + 16;
+  const rowH = rows.length ? Math.max(14, rows[0].getBoundingClientRect().height) : 20;
+  const footH = table.querySelector('tr.foot-row') ? rowH + 8 : 0;
+  const pageHPx = (pageH / pageW) * CAPTURE_W;
+  const usable = pageHPx - headH - footH - 24;
+  const perPage = Math.max(1, Math.floor(usable / rowH));
+  let added = 0;
+  let idx = 0;
+  do {
+    const chunkStart = idx;
+    const chunkEnd = Math.min(rows.length, idx + perPage);
+    idx = chunkEnd;
+    const clone = full.cloneNode(true);
+    const cbody = clone.querySelector('tbody');
+    Array.from(cbody.rows).forEach((r, i) => {
+      if (i < chunkStart || i >= chunkEnd) r.remove();
+    });
+    if (chunkStart > 0) {
+      Array.from(clone.children).forEach((el) => { if (el.tagName !== 'TABLE') el.remove(); });
+      clone.classList.add('pdf-page-cont');
+    }
+    if (idx < rows.length) {
+      const f = clone.querySelector('tr.foot-row');
+      if (f) f.remove();
+    }
+    stage.innerHTML = '';
+    stage.appendChild(clone);
+    const canvas = await html2canvas(clone, { scale: 2, backgroundColor: '#ffffff', logging: false });
+    const imgH = (canvas.height * pageW) / canvas.width;
+    if (added > 0) pdf.addPage();
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pageW, Math.min(imgH, pageH), undefined, 'FAST');
+    added++;
+  } while (idx < rows.length);
+  stage.innerHTML = '';
+  stage.style.width = prevWidth;
   return { blob: pdf.output('blob'), name: safeName(sheet.name) + '.pdf' };
 }
 
