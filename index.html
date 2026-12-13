@@ -709,11 +709,11 @@ async function analyze(img, onStep) {
       }
       var rowRes = await ocrCell(cv, numLeft, b.y0, numRight, b.y1, 'ara', 7, '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669 ', 110);
       var toks = String(rowRes.text || '').split(/\s+/);
-      if (/[\u0660-\u0669]/.test(String(rowRes.text || ''))) arabicSeen = true;
       toks.forEach(function (t) {
         var d = normalizeDigits(t);
         if (d && d.length <= 2) arDigits.push({ v: parseInt(d, 10), conf: Math.round(rowRes.confidence || 0) });
       });
+      if (arDigits.length >= 2 && nums.length === 0) arabicSeen = true;
     } catch (e) {}
     var numericCells = cells.length - 1;
     if (nums.length < numericCells && arDigits.length >= numericCells) {
@@ -919,83 +919,6 @@ function bestDigit(res) {
 }
 
 /* تحليل الصورة: صفوف الجدول ← أرقام كل صف + الاسم */
-async function analyze(img, onStep) {
-  var cv = preprocess(img);
-  var bands = findBands(cv);
-  var w = cv.width;
-  var rows = [];
-  var arabicSeen = false;
-  var total = bands.length + 1;
-  var done = 0;
-  var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total)); };
-  for (var i = 0; i < bands.length; i++) {
-    var b = bands[i];
-    var vx = findVLines(cv, b.y0, b.y1);
-    var cells = [];
-    if (vx.length >= 3) {
-      for (var k = 0; k + 1 < vx.length; k++) cells.push({ x0: vx[k], x1: vx[k + 1] });
-    } else {
-      var cw = Math.floor(w / 5);
-      for (var q = 0; q < 5; q++) cells.push({ x0: q * cw, x1: (q + 1) * cw });
-    }
-    var nameIdx = 0, widest = 0;
-    cells.forEach(function (c, idx) { var ww = c.x1 - c.x0; if (ww > widest) { widest = ww; nameIdx = idx; } });
-    var nums = [];
-    for (var ci = 0; ci < cells.length; ci++) {
-      if (ci === nameIdx) continue;
-      var cell = cells[ci];
-      var d = null;
-      try {
-        var r1 = await ocrCell(cv, cell.x0, b.y0, cell.x1, b.y1, 'eng', 10, '0123456789', 90);
-        d = bestDigit(r1);
-      } catch (e) {}
-      try {
-        var r2 = await ocrCell(cv, cell.x0, b.y0, cell.x1, b.y1, 'ara', 10, '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669', 90);
-        var d2 = bestDigit(r2);
-        if (d2 && (!d || d2.conf > d.conf + 3)) d = d2;
-      } catch (e) {}
-      if (d) nums.push({ v: d.v, conf: d.conf, x0: cell.x0 });
-    }
-    nums.sort(function (a, bb) { return a.x0 - bb.x0; });
-    var arDigits = [];
-    try {
-      var numRight = 0, numLeft = 1e9;
-      for (var cj = 0; cj < cells.length; cj++) {
-        if (cj === nameIdx) continue;
-        if (cells[cj].x0 < numLeft) numLeft = cells[cj].x0;
-        if (cells[cj].x1 > numRight) numRight = cells[cj].x1;
-      }
-      var rowRes = await ocrCell(cv, numLeft, b.y0, numRight, b.y1, 'ara', 7, '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669 ', 110);
-      var toks = String(rowRes.text || '').split(/\s+/);
-      if (/[\u0660-\u0669]/.test(String(rowRes.text || ''))) arabicSeen = true;
-      toks.forEach(function (t) {
-        var d = normalizeDigits(t);
-        if (d && d.length <= 2) arDigits.push({ v: parseInt(d, 10), conf: Math.round(rowRes.confidence || 0) });
-      });
-    } catch (e) {}
-    var numericCells = cells.length - 1;
-    if (nums.length < numericCells && arDigits.length >= numericCells) {
-      nums = arDigits.slice(0, numericCells).map(function (d, ix) { return { v: d.v, conf: Math.min(d.conf, 72), x0: ix }; });
-    } else if (nums.length && arDigits.length === nums.length) {
-      nums = nums.map(function (n, ix) {
-        var a = arDigits[ix];
-        if (!a) return n;
-        if (a.conf > n.conf + 5) return { v: a.v, conf: Math.min(a.conf, 72), x0: n.x0 };
-        return n;
-      });
-    }
-    var name = '';
-    try {
-      var nc = cells[nameIdx];
-      var nr = await ocrCell(cv, nc.x0, b.y0, nc.x1, b.y1, 'ara', 6, '', 110);
-      name = arabicName(nr.words) || String(nr.text || '').replace(/[^\u0621-\u064A\s]/g, '').trim();
-    } catch (e) {}
-    report();
-    if (!nums.length) continue;
-    rows.push({ id: 'r' + i, name: name, nums: nums, band: b });
-  }
-  return { rows: rows, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen };
-}
 
 
 async function handleFile(file) {
