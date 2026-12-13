@@ -788,9 +788,10 @@ async function analyze(img, onStep) {
           var cellCv = cropBand(cv, b.y0 + 3, b.y1 - 3, cell.x0 + 3, cell.x1 - 3, 90);
           mt = matchDigit(cellCv);
         } catch (e) {}
-        if (mt) { d = { v: mt.v, conf: 70 }; tplUsed = true; }
+        if (mt && mt.v !== 0) { d = { v: mt.v, conf: 70 }; tplUsed = true; }
         else if (d && d.v === 0) { d = null; zeroDoubt = true; }
       }
+      if (d && d.v === 0) { d = null; zeroDoubt = true; }
       if (d) nums.push({ v: d.v, conf: d.conf, x0: cell.x0 });
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
