@@ -278,6 +278,8 @@ function renderReview() {
   if (flaggedCount) msgs.push('فيه ' + flaggedCount + ' خانة رقمها مش مفهوم (عليها «؟») — مش داخلة في أي متوسط.');
   if (missingNames) msgs.push('فيه ' + missingNames + ' اسمًا غير مقروء.');
   if (reviewRows) msgs.push('فيه ' + reviewRows + ' صفًا جميع أرقامه متساوية — يلزم مراجعته.');
+  if (state.tplHint) msgs.push('بعض الأرقام قُرئت بمطابقة الشكل — راجعيها.');
+  if (state.zeroHint) msgs.push('بعض الخانات كان شكلها غير واضح فتُركت «؟» بدل تخمين الرقم.');
   if (state.arabicHint) msgs.push('الكشف فيه أرقام عربية (٠١٢٣) والتطبيق لم يقرأها بدقة — يلزم مراجعة الأرقام.');
   if (msgs.length) { el.hidden = false; el.innerHTML = '⚠️ ' + msgs.join(' '); }
   else el.hidden = true;
@@ -383,6 +385,88 @@ function kpPress(k) {
   if (parseInt(next, 10) > f.max) next = '';
   state.kp.buf = next;
   paintKp();
+}
+
+
+/* ---------- مطابقة القوالب للأرقام العربية ---------- */
+var __tpl = null;
+function bitmapOf(canvas, box) {
+  var ctx = canvas.getContext('2d');
+  var x0 = box ? box.x0 : 0, y0 = box ? box.y0 : 0;
+  var w = box ? box.x1 - box.x0 : canvas.width, h = box ? box.y1 - box.y0 : canvas.height;
+  if (w < 2 || h < 2) return null;
+  var d = ctx.getImageData(x0, y0, w, h).data;
+  var minX = w, minY = h, maxX = 0, maxY = 0, found = false;
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      var g = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      if (g < 140) { found = true; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+  }
+  if (!found) return null;
+  var bw = maxX - minX + 1, bh = maxY - minY + 1;
+  var W = 12, H = 16, out = new Array(W * H);
+  for (var ty = 0; ty < H; ty++) {
+    for (var tx = 0; tx < W; tx++) {
+      var sx = minX + Math.floor((tx + 0.5) * bw / W);
+      var sy = minY + Math.floor((ty + 0.5) * bh / H);
+      var idx = (sy * w + sx) * 4;
+      var v = (d[idx] + d[idx + 1] + d[idx + 2]) / 3;
+      out[ty * W + tx] = v < 150 ? 1 : 0;
+    }
+  }
+  return { bits: out, aspect: bw / bh };
+}
+function corr(a, b) {
+  if (!a || !b) return -1;
+  var ma = 0, mb = 0, n = a.length;
+  for (var i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+  ma /= n; mb /= n;
+  var num = 0, da = 0, db = 0;
+  for (var j = 0; j < n; j++) {
+    var x = a[j] - ma, y = b[j] - mb;
+    num += x * y; da += x * x; db += y * y;
+  }
+  if (!da || !db) return -1;
+  return num / Math.sqrt(da * db);
+}
+function templates() {
+  if (__tpl) return __tpl;
+  var cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 80;
+  var ctx = cv.getContext('2d');
+  var chars = ['\u0660', '\u0661', '\u0662', '\u0663', '\u0664', '\u0665', '\u0666', '\u0667', '\u0668', '\u0669'];
+  var fonts = ['bold 56px "Noto Naskh Arabic", Tahoma, Arial', '56px "Noto Kufi Arabic", Tahoma, Arial'];
+  var out = [];
+  fonts.forEach(function (f) {
+    chars.forEach(function (ch, idx) {
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 64, 80);
+      ctx.fillStyle = '#000';
+      ctx.font = f;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, 32, 42);
+      var bm = bitmapOf(cv);
+      if (bm) out.push({ digit: idx, bits: bm.bits, aspect: bm.aspect });
+    });
+  });
+  __tpl = out;
+  return out;
+}
+function matchDigit(cellCanvas) {
+  var bm = bitmapOf(cellCanvas);
+  if (!bm) return null;
+  var tpl = templates();
+  var scored = tpl.map(function (t) {
+    var s = corr(bm.bits, t.bits);
+    if (Math.abs(bm.aspect - t.aspect) > 0.45) s -= 0.15;
+    return { digit: t.digit, s: s };
+  }).sort(function (a, b) { return b.s - a.s; });
+  if (!scored.length) return null;
+  var best = scored[0], second = scored[1] || { s: -1 };
+  if (best.s < 0.88 || (best.s - second.s) < 0.12) return null;
+  return { v: best.digit, score: best.s, margin: best.s - second.s };
 }
 
 /* ---------- قراءة الصورة ---------- */
@@ -667,6 +751,8 @@ async function analyze(img, onStep) {
   var w = cv.width;
   var rows = [];
   var arabicSeen = false;
+  var tplUsed = false;
+  var zeroDoubt = false;
   var total = bands.length + 1;
   var done = 0;
   var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total)); };
@@ -696,6 +782,15 @@ async function analyze(img, onStep) {
         var d2 = bestDigit(r2);
         if (d2 && (!d || d2.conf > d.conf + 3)) d = d2;
       } catch (e) {}
+      if (!d || d.v === 0) {
+        var mt = null;
+        try {
+          var cellCv = cropBand(cv, b.y0 + 3, b.y1 - 3, cell.x0 + 3, cell.x1 - 3, 90);
+          mt = matchDigit(cellCv);
+        } catch (e) {}
+        if (mt) { d = { v: mt.v, conf: 70 }; tplUsed = true; }
+        else if (d && d.v === 0) { d = null; zeroDoubt = true; }
+      }
       if (d) nums.push({ v: d.v, conf: d.conf, x0: cell.x0 });
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
@@ -736,7 +831,7 @@ async function analyze(img, onStep) {
     if (!nums.length) continue;
     rows.push({ id: 'r' + i, name: name, nums: nums, band: b });
   }
-  return { rows: rows, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen };
+  return { rows: rows, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt };
 }
 
 function rowsToModel(parsed) {
@@ -952,6 +1047,8 @@ async function handleFile(file) {
     state.week = 0;
     state.showAvg = false;
     state.arabicHint = !!(parsed && parsed.arabicSeen);
+    state.tplHint = !!(parsed && parsed.tplUsed);
+    state.zeroHint = !!(parsed && parsed.zeroDoubt);
     $('#reading').hidden = true;
     $('#btn-pick').disabled = false;
     render();
