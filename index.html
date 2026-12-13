@@ -226,6 +226,23 @@ table.data thead .name-col{z-index:4;background:var(--card-2)}
 table.data tbody tr:nth-child(even) .name-col{background:var(--card-2)}
 table.data tbody tr:nth-child(even) td{background:var(--card-2)}
 table.data td.avg,table.data th.avg{color:var(--primary);font-weight:800}
+/* شبكة الجدول: أعمدة ثابتة تمنع أي قطع */
+#grid-table{table-layout:fixed;width:100%}
+#grid-table thead th{white-space:normal;overflow-wrap:anywhere;line-height:1.15;font-size:11px;padding:5px 1px;vertical-align:bottom;overflow:visible;text-overflow:clip}
+#grid-table thead th .col-sub{font-size:9px;line-height:1.15;white-space:normal;word-break:break-word;display:block}
+#grid-table th:nth-child(1),#grid-table td:nth-child(1){width:25%}
+#grid-table th:nth-child(2),#grid-table td:nth-child(2),
+#grid-table th:nth-child(3),#grid-table td:nth-child(3),
+#grid-table th:nth-child(4),#grid-table td:nth-child(4),
+#grid-table th:nth-child(5),#grid-table td:nth-child(5){width:13.75%}
+#grid-table th:nth-child(6),#grid-table td:nth-child(6){width:20%}
+#grid-table td{white-space:nowrap;padding:5px 1px;overflow:hidden}
+#grid-table .name-col{min-width:0;max-width:none;width:25%;overflow:hidden;padding-inline-start:3px}
+.nm-wrap{display:flex;align-items:center;gap:4px;min-width:0}
+.nm-wrap .row-tag{flex:none;width:13px;text-align:center;font-size:9.5px;color:var(--ink-soft);font-weight:400;display:block}
+.nm-wrap .name-input{flex:1 1 auto;min-width:0;width:auto;text-overflow:ellipsis;font-size:12px;padding:4px 1px}
+#grid-table .cell-input{width:100%;max-width:40px;font-size:13px;padding:6px 0;border-radius:8px;margin:0 auto;display:block}
+#grid-table td.avg{font-size:11.5px;overflow-wrap:anywhere;white-space:normal}
 .name-input{
   width:100%;border:0;background:transparent;font:inherit;font-weight:600;color:var(--ink);
   text-align:right;padding:4px 2px;outline:none;border-radius:8px;
@@ -454,6 +471,12 @@ body[data-view="grid"] .tabs{margin-bottom:10px}
 /* شاشات ضيقة: الجدول يفضل كامل من غير قطع */
 @media (max-width:410px){
   table.data{font-size:12px}
+  #grid-table thead th{font-size:10px}
+  #grid-table thead th .col-sub{font-size:8.5px}
+  #grid-table .cell-input{max-width:36px;font-size:12.5px}
+  #grid-table .nm-wrap .name-input{font-size:11.5px}
+  .avg-table th.crit{font-size:10px}
+  .avg-table td .val{font-size:12.5px}
   table.data .col-sub{display:block;font-size:10.5px;font-weight:600;color:var(--ink-soft)}
 table.data .name-col{min-width:88px;max-width:96px}
   .cell-input{width:33px;font-size:13.5px;padding:6px 0;border-radius:9px}
@@ -501,15 +524,22 @@ table.data .name-col{min-width:88px;max-width:96px}
   background-position:calc(0% + 16px) calc(50% + 2px),calc(0% + 21px) calc(50% + 2px);
   background-size:5px 5px,5px 5px;background-repeat:no-repeat;
 }
-.avg-table{min-width:600px}
-.avg-table th,.avg-table td{min-width:66px}
-.avg-table th.crit{white-space:normal;line-height:1.35;vertical-align:middle;padding:7px 4px}
-.avg-table .name-col{position:sticky;inset-inline-start:0;z-index:3;min-width:104px;max-width:120px;background:var(--card)}
+.avg-table{min-width:0;width:100%;table-layout:fixed}
+.avg-table th,.avg-table td{min-width:0;padding:6px 2px;overflow-wrap:anywhere}
+.avg-table th:nth-child(1),.avg-table td:nth-child(1){width:25%}
+.avg-table th:nth-child(2),.avg-table td:nth-child(2),
+.avg-table th:nth-child(3),.avg-table td:nth-child(3),
+.avg-table th:nth-child(4),.avg-table td:nth-child(4),
+.avg-table th:nth-child(5),.avg-table td:nth-child(5){width:15%}
+.avg-table th:nth-child(6),.avg-table td:nth-child(6){width:15%}
+.avg-table th.crit{white-space:normal;line-height:1.25;vertical-align:middle;padding:7px 2px;font-size:11px;overflow-wrap:anywhere}
+.avg-table .name-col{position:sticky;inset-inline-start:0;z-index:3;min-width:0;max-width:none;background:var(--card);
+  text-align:right;padding-inline-start:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avg-table thead .name-col{z-index:4;background:var(--card-2)}
 #view-averages .table-wrap{overflow-x:auto}
-.avg-table th.crit .from{display:block;font-size:11px;font-weight:600;color:var(--ink-soft)}
+.avg-table th.crit .from{display:block;font-size:9.5px;font-weight:600;color:var(--ink-soft)}
 .avg-table td .wk-no{display:block;font-size:10.5px;color:var(--ink-soft);font-weight:600}
-.avg-table td .val{font-size:14px;font-weight:800;color:var(--ink)}
+.avg-table td .val{font-size:13.5px;font-weight:800;color:var(--ink)}
 .avg-table tbody tr:nth-child(even) td{background:var(--card-2)}
 .two-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 6px;position:sticky;bottom:calc(6px + env(safe-area-inset-bottom,0px));z-index:15;background:linear-gradient(to top,var(--bg) 70%,transparent);padding:8px 0 4px}
 .btn.excel{background:linear-gradient(135deg,#2f9e6b,#3bbd80);color:#fff;box-shadow:0 6px 16px rgba(47,158,107,.25)}
@@ -519,6 +549,14 @@ table.data .name-col{min-width:88px;max-width:96px}
   .stat.hero{grid-column:span 2}
   .upload-box{padding:28px 22px}
 }
+
+.max-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.max-row { display: flex; align-items: center; gap: 8px; background: var(--soft, #f2f6f4);
+  border: 1px solid var(--line, #dde6e2); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
+.max-row > span { flex: 1 1 auto; color: var(--ink, #14312c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.max-row input { width: 56px; flex: 0 0 auto; text-align: center; border: 1px solid var(--line, #dde6e2);
+  border-radius: 8px; padding: 4px 6px; font: inherit; background: #fff; color: inherit; }
+@media (max-width: 420px) { .max-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -545,8 +583,8 @@ table.data .name-col{min-width:88px;max-width:96px}
 
   <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
     <button class="tab is-active" type="button" data-view="upload" role="tab">رفع</button>
-    <button class="tab" type="button" data-view="averages" role="tab">المتوسطات</button>
     <button class="tab" type="button" data-view="grid" role="tab">الجدول</button>
+    <button class="tab" type="button" data-view="averages" role="tab">المتوسطات</button>
     <button class="tab" type="button" data-view="rank" role="tab">الترتيب</button>
   </nav>
 
@@ -609,7 +647,8 @@ table.data .name-col{min-width:88px;max-width:96px}
         <input id="search-avg" type="search" placeholder="ابحث باسم الطالب" aria-label="ابحث باسم الطالب">
       </label>
       <div id="avg-settings-panel" hidden style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
-        <label class="switch"><input type="checkbox" id="toggle-absence"><span>احتساب الغياب في المتوسط</span></label>
+        <div class="max-grid" id="max-inputs"></div>
+        <p class="hint" style="margin:8px 0 0">حد كل بند بيتغيّر من هنا، ومينفعش تتكتب درجة أكبر من الحد.</p>
       </div>
     </div>
 
@@ -652,8 +691,6 @@ table.data .name-col{min-width:88px;max-width:96px}
     <div class="keypad" id="keypad">
       <div class="kp-head">
         <span id="kp-where" class="kp-where">—</span>
-        <button id="kp-prev" class="kp-nav" type="button">السابق</button>
-        <button id="kp-next" class="kp-nav" type="button">التالي</button>
       </div>
       <div class="kp-grid" id="kp-grid"></div>
     </div>
@@ -706,7 +743,7 @@ table.data .name-col{min-width:88px;max-width:96px}
     </div>
     <div class="card">
       <h3>محتاجين متابعة</h3>
-      <p class="hint">أقل ٥ متوسطات، أو غياب أكتر من ٣ أيام</p>
+      <p class="hint">أقل ٥ متوسطات في الفصل</p>
       <div id="class-watch" class="rank-list" style="margin-top:8px"></div>
     </div>
   </section>
@@ -880,11 +917,10 @@ const KEYS = {
 
 /* بنود الكشف: ٥ بنود في كل أسبوع زي ورقة المدرسة */
 const FIELDS = [
-  { key: 'class',    label: 'صفي',     max: 10, inAvg: true  },
-  { key: 'home',     label: 'منزلي',   max: 10, inAvg: true  },
-  { key: 'assess',   label: 'تقييمات', max: 10, inAvg: true  },
-  { key: 'absent',   label: 'غياب',    max: 0,  inAvg: false },
-  { key: 'behavior', label: 'سلوك',    max: 10, inAvg: true  }
+  { key: 'class',    label: 'صفي',           max: 5  },
+  { key: 'home',     label: 'منزلي',         max: 5  },
+  { key: 'assess',   label: 'تقييم',         max: 10 },
+  { key: 'behavior', label: 'سلوك ومواظبة',  max: 5  }
 ];
 const WEEKS = 5;
 const WEEK_LABELS = ['الأسبوع 1', 'الأسبوع 2', 'الأسبوع 3', 'الأسبوع 4', 'الأسبوع 5'];
@@ -896,7 +932,6 @@ const state = {
   refs: {},          // { '1': dataURL, ... } صورة كل أسبوع
   refZoom: 1,
   search: '',
-  includeAbsence: false,
   rankWeek: 0,       // 0 = كل الأسابيع
   avgSort: 'avg',    // 'avg' | 'name'
   avgDir: 'desc',    // 'desc' = من الأعلى
@@ -956,9 +991,29 @@ function toast(msg, ms) {
 }
 
 /* ================= الكشف ================= */
+function fieldMaxDefaults() {
+  const o = {};
+  FIELDS.forEach((f) => { o[f.key] = f.max; });
+  return o;
+}
+function maxOf(sheet, fieldKey) {
+  const fm = (sheet && sheet.fieldMax) || {};
+  const v = Number(fm[fieldKey]);
+  return v > 0 ? v : (FIELDS.find((f) => f.key === fieldKey) || { max: 10 }).max;
+}
+function fieldMaxSum(sheet) {
+  let m = 0;
+  FIELDS.forEach((f) => { m += maxOf(sheet, f.key); });
+  return m || 25;
+}
+function sheetMax(sheet) {
+  let m = 0;
+  FIELDS.forEach((f) => { m = Math.max(m, maxOf(sheet, f.key)); });
+  return m || 10;
+}
 function blankSheet(nRows) {
   const rows = [];
-  const n = nRows || 50;
+  const n = nRows || 25;
   for (let i = 0; i < n; i++) rows.push({ id: uid(), name: '', cells: {} });
   return {
     id: uid(),
@@ -966,7 +1021,7 @@ function blankSheet(nRows) {
     createdAt: Date.now(),
     updatedAt: Date.now(),
     weeks: WEEKS,
-    max: 10,
+    fieldMax: fieldMaxDefaults(),
     rows: rows,
     approved: false
   };
@@ -979,7 +1034,7 @@ function saveSheet() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const payload = { sheet: state.sheet, week: state.week, includeAbsence: state.includeAbsence };
+      const payload = { sheet: state.sheet, week: state.week };
       localStorage.setItem(KEYS.sheet, JSON.stringify(payload));
       localStorage.setItem('sm.refs.v2', JSON.stringify(state.refs));
     } catch (e) {
@@ -997,7 +1052,6 @@ function loadSheet() {
       if (p && p.sheet && Array.isArray(p.sheet.rows)) {
         sheet = p.sheet;
         state.week = p.week || 1;
-        state.includeAbsence = !!p.includeAbsence;
       }
     }
   } catch (e) { sheet = null; }
@@ -1005,16 +1059,14 @@ function loadSheet() {
     const r = localStorage.getItem('sm.refs.v2');
     if (r) state.refs = JSON.parse(r) || {};
   } catch (e) { state.refs = {}; }
-  if (!sheet) sheet = blankSheet(50);
+  if (!sheet) sheet = blankSheet(25);
   if (!sheet.weeks) sheet.weeks = WEEKS;
-  if (!sheet.max) sheet.max = 10;
+  if (!sheet.fieldMax) sheet.fieldMax = fieldMaxDefaults();
   state.sheet = sheet;
 }
 
 /* ================= الحسابات ================= */
-function activeFields() {
-  return FIELDS.filter((f) => f.inAvg || (f.key === 'absent' && state.includeAbsence));
-}
+function activeFields() { return FIELDS; }
 function statsOf(sheet, week) {
   const fields = activeFields();
   const weeks = [];
@@ -1038,42 +1090,44 @@ function statsOf(sheet, week) {
   // متوسط كل أسبوع (لكل الطلبة)
   const weekStats = [];
   for (let w = 1; w <= (sheet.weeks || WEEKS); w++) {
-    const vals = [];
-    rows.forEach((r) => fields.forEach((f) => {
-      const v = cellValue(r, cellKey(w, f.key));
-      if (v != null) vals.push(v);
-    }));
-    const sum = vals.reduce((a, b) => a + b, 0);
-    weekStats.push({ week: w, count: vals.length, avg: vals.length ? sum / vals.length : null });
+    const totals = [];
+    rows.forEach((r) => {
+      const vals = fields.map((f) => cellValue(r, cellKey(w, f.key))).filter((v) => v != null);
+      if (vals.length) totals.push(vals.reduce((a, b) => a + b, 0));
+    });
+    weekStats.push({
+      week: w,
+      count: totals.length,
+      avg: totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : null
+    });
   }
 
   // بيانات كل طالب
   const people = rows.map((r) => {
     const perWeek = {};
+    const perWeekCount = {};
     let all = [];
     for (let w = 1; w <= (sheet.weeks || WEEKS); w++) {
       const vals = fields.map((f) => cellValue(r, cellKey(w, f.key))).filter((v) => v != null);
-      perWeek[w] = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+      perWeek[w] = vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+      perWeekCount[w] = vals.length;
       all = all.concat(vals);
     }
-    const absentVals = [];
-    for (let w = 1; w <= (sheet.weeks || WEEKS); w++) {
-      const v = cellValue(r, cellKey(w, 'absent'));
-      if (v != null) absentVals.push(v);
-    }
-    const avg = all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
+    const wkTotals = Object.keys(perWeek).map((k) => perWeek[k]).filter((v) => v != null);
+    const avg = wkTotals.length ? wkTotals.reduce((a, b) => a + b, 0) / wkTotals.length : null;
     const filled = all.length;
     const total = (sheet.weeks || WEEKS) * fields.length;
     return {
       id: r.id,
       name: (r.name || '').trim(),
       perWeek: perWeek,
+      perWeekCount: perWeekCount,
       avg: avg,
       filled: filled,
       total: total,
       missing: total - filled,
-      absence: absentVals.reduce((a, b) => a + b, 0),
-      absenceDays: absentVals.length
+      absence: 0,
+      absenceDays: 0
     };
   });
 
@@ -1194,8 +1248,8 @@ function renderGrid() {
   st.people.forEach((p) => { byId[p.id] = p; });
 
   const head = ['<thead><tr><th class="name-col">الاسم</th>']
-    .concat(FIELDS.map((f) => '<th>' + f.label + '</th>'))
-    .concat(['<th class="avg">متوسط<span class="col-sub">الأسبوع</span></th></tr></thead>']);
+    .concat(FIELDS.map((f) => '<th>' + f.label + '<span class="col-sub">من ' + maxOf(s, f.key) + '</span></th>'))
+    .concat(['<th class="avg">متوسط<span class="col-sub">الأسبوع</span><span class="col-sub">من ' + fieldMaxSum(s) + '</span></th></tr></thead>']);
 
   const q = state.search.trim();
   const body = s.rows.map((r, i) => {
@@ -1210,8 +1264,9 @@ function renderGrid() {
         '" value="' + esc(shown) + '" placeholder="—" aria-label="' + f.label + '"></td>';
     }).join('');
     return '<tr data-row="' + r.id + '"' + (hide ? ' style="display:none"' : '') + '>' +
-      '<td class="name-col"><input class="name-input" data-row="' + r.id + '" value="' + esc(r.name || '') +
-      '" placeholder="اسم الطالب ' + (i + 1) + '" aria-label="اسم الطالب"><span class="row-tag">' + (i + 1) + '</span></td>' +
+      '<td class="name-col"><div class="nm-wrap"><span class="row-tag">' + (i + 1) + '</span>' +
+      '<input class="name-input" data-row="' + r.id + '" value="' + esc(r.name || '') +
+      '" placeholder="اسم الطالب" aria-label="اسم الطالب"></div></td>' +
       cells +
       '<td class="avg">' + fmt(p.perWeek ? p.perWeek[w] : null) + '</td></tr>';
   }).join('');
@@ -1294,8 +1349,8 @@ function kpWrite(k) {
   const row = s.rows.find((r) => r.id === item.rowId);
   if (!row) return;
   const c = cellOf(row, item.key);
-  const isAbsent = item.key.endsWith(':absent');
-  const max = isAbsent ? 0 : (s.max || 10);
+  const fk = item.key.split(':')[1];
+  const max = maxOf(s, fk);
   const cur = c.value != null ? String(c.value) : '';
   let next;
   if (k === '10') next = clampNum('10', max);
@@ -1400,7 +1455,6 @@ function renderAverages() {
   const cls = $('#avg-class');
   if (cls) cls.textContent = (s.name || 'الفصل') + ' · ' + s.rows.length + ' طالب';
 
-  const max = s.max || 10;
   let list = st.people.slice();
   const q = state.search.trim();
   if (q) list = list.filter((p) => (p.name || '').indexOf(q) >= 0);
@@ -1414,8 +1468,8 @@ function renderAverages() {
 
   const head = '<thead><tr><th class="name-col">اسم الطالب</th>' +
     FIELDS.map((f) => '<th class="crit">متوسط ' + f.label +
-      '<span class="from">' + (f.key === 'absent' ? 'أيام' : 'من ' + max) + '</span></th>').join('') +
-    '<th class="crit">المتوسط<span class="from">من ' + max + '</span></th></tr></thead>';
+      '<span class="from">من ' + maxOf(s, f.key) + '</span></th>').join('') +
+    '<th class="crit">متوسط الشهر<span class="from">من ' + fieldMaxSum(s) + '</span></th></tr></thead>';
 
   const rows = s.rows;
   const body = list.map((p) => {
@@ -1442,8 +1496,12 @@ function renderAverages() {
   if (sel) sel.value = state.avgSort;
   const dirBtn = $('#avg-dir');
   if (dirBtn) dirBtn.textContent = state.avgDir === 'asc' ? 'من الأدنى' : 'من الأعلى';
-  const tg = $('#toggle-absence');
-  if (tg) tg.checked = state.includeAbsence;
+  const mx = $('#max-inputs');
+  if (mx) {
+    mx.innerHTML = FIELDS.map((f) =>
+      '<label class="max-row"><span>' + f.label + '</span>' +
+      '<input type="number" min="1" max="100" step="1" inputmode="numeric" data-max="' + f.key + '" value="' + maxOf(s, f.key) + '"></label>').join('');
+  }
 }
 
 /* ================= الترتيب ================= */
@@ -1492,7 +1550,7 @@ function renderClass() {
     '<div class="stat"><div class="k">أعلى طالب</div><div class="v">' + fmt(st.top ? st.top.avg : null) + '</div><div class="s">' + esc(st.top ? (st.top.name || 'بدون اسم') : '—') + '</div></div>',
     '<div class="stat"><div class="k">الأسابيع المسجّلة</div><div class="v">' + st.weekStats.filter((w) => w.avg != null).length + '</div><div class="s">من ' + (s.weeks || WEEKS) + '</div></div>'
   ].join('');
-  const max = s.max || 10;
+  const max = sheetMax(s);
   $('#class-week-bars').innerHTML = st.weekStats.map((w) => {
     const pct = w.avg == null ? 0 : Math.max(0, Math.min(100, (w.avg / max) * 100));
     return '<div class="bar-row"><span class="bar-label">' + WEEK_LABELS[w.week - 1] + '</span>' +
@@ -1507,11 +1565,11 @@ function renderClass() {
     '<span class="nm">' + esc(p.name || 'بدون اسم') + '</span><span class="sc">' + fmt(p.avg) + '</span></div>'
   ).join('') || '<p class="hint">لسه مفيش درجات.</p>';
 
-  const watch = st.people.filter((p) => p.avg != null || p.absence > 3)
+  const watch = st.people.filter((p) => p.avg != null)
     .sort((a, b) => (a.avg == null ? 99 : a.avg) - (b.avg == null ? 99 : b.avg)).slice(0, 5);
   $('#class-watch').innerHTML = watch.map((p) =>
     '<div class="rank-item"><span class="rank-badge">!</span>' +
-    '<span class="nm">' + esc(p.name || 'بدون اسم') + (p.absence > 3 ? ' <span class="wk">غياب ' + p.absence + '</span>' : '') + '</span>' +
+    '<span class="nm">' + esc(p.name || 'بدون اسم') + '</span>' +
     '<span class="sc">' + fmt(p.avg) + '</span></div>'
   ).join('') || '<p class="hint">مفيش حد محتاج متابعة دلوقتي.</p>';
 }
@@ -1527,24 +1585,21 @@ function buildAoa() {
   const s = state.sheet;
   const st = statsOf(s);
   const weeks = s.weeks || WEEKS;
+  const wmax = fieldMaxSum(s);
 
-  // صفين هيدر: الأسبوع (مدمج) وفوقه البنود
-  const r1 = ['', '', ''];
-  const r2 = ['م', 'الاسم', ''];
-  for (let w = 1; w <= weeks; w++) {
-    for (let i = 0; i < FIELDS.length; i++) r1.push(WEEK_LABELS[w - 1]);
-  }
+  // هيدر من سطرين: صف مجموعات (أسبوع 1..5 + متوسط الشهر) وصف بنود
   const header2 = ['م', 'الاسم'];
   const merges = [];
   let col = 2;
   for (let w = 1; w <= weeks; w++) {
-    merges.push({ s: { r: 0, c: col }, e: { r: 0, c: col + FIELDS.length - 1 } });
-    FIELDS.forEach((f) => header2.push(f.label));
-    col += FIELDS.length;
+    merges.push({ s: { r: 0, c: col }, e: { r: 0, c: col + FIELDS.length } });
+    FIELDS.forEach((f) => header2.push(f.label + ' (من ' + maxOf(s, f.key) + ')'));
+    header2.push('متوسط الأسبوع (من ' + wmax + ')');
+    col += FIELDS.length + 1;
   }
-  header2.push('غياب');
-  for (let w = 1; w <= weeks; w++) header2.push('متوسط ' + WEEK_LABELS[w - 1].replace('الأسبوع ', 'أسبوع '));
-  header2.push('المتوسط العام');
+  merges.push({ s: { r: 0, c: col }, e: { r: 0, c: col + FIELDS.length } });
+  FIELDS.forEach((f) => header2.push('متوسط ' + f.label + ' (من ' + maxOf(s, f.key) + ')'));
+  header2.push('المتوسط العام (من ' + wmax + ')');
 
   const aoa = [header2];
   const byId = {};
@@ -1558,25 +1613,34 @@ function buildAoa() {
         const v = cellValue(r, cellKey(w, f.key));
         line.push(v == null ? '' : v);
       });
+      line.push(p.perWeek && p.perWeek[w] != null ? Math.round(p.perWeek[w] * 100) / 100 : '');
     }
-    line.push(p.absence || 0);
-    for (let w = 1; w <= weeks; w++) line.push(p.perWeek && p.perWeek[w] != null ? Math.round(p.perWeek[w] * 100) / 100 : '');
+    FIELDS.forEach((f) => {
+      const fa = fieldAvgOf(r, f.key);
+      line.push(fa.avg != null ? Math.round(fa.avg * 100) / 100 : '');
+    });
     line.push(p.avg != null ? Math.round(p.avg * 100) / 100 : '');
     aoa.push(line);
   });
 
-  const foot = ['', 'متوسط البند'];
+  // صف المتوسطات
+  const foot = ['', 'متوسط الفصل'];
   for (let w = 1; w <= weeks; w++) {
     FIELDS.forEach((f) => {
-      const fs = st.fieldStats.find((x) => x.key === f.key);
-      foot.push(fs && fs.avg != null ? Math.round(fs.avg * 100) / 100 : '');
+      const vals = [];
+      s.rows.forEach((r) => {
+        const v = cellValue(r, cellKey(w, f.key));
+        if (v != null) vals.push(v);
+      });
+      foot.push(vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : '');
     });
-  }
-  foot.push('');
-  for (let w = 1; w <= weeks; w++) {
     const ws = st.weekStats[w - 1];
     foot.push(ws && ws.avg != null ? Math.round(ws.avg * 100) / 100 : '');
   }
+  FIELDS.forEach((f) => {
+    const fs = st.fieldStats.find((x) => x.key === f.key);
+    foot.push(fs && fs.avg != null ? Math.round(fs.avg * 100) / 100 : '');
+  });
   foot.push(st.classAvg != null ? Math.round(st.classAvg * 100) / 100 : '');
   aoa.push(foot);
 
@@ -1591,9 +1655,8 @@ function exportXlsx() {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!merges'] = merges;
     ws['!cols'] = [{ wch: 5 }, { wch: 22 }]
-      .concat(new Array((s.weeks || WEEKS) * FIELDS.length).fill({ wch: 9 }))
-      .concat([{ wch: 7 }])
-      .concat(new Array((s.weeks || WEEKS) + 1).fill({ wch: 12 }));
+      .concat(new Array((s.weeks || WEEKS) * (FIELDS.length + 1)).fill({ wch: 10 }))
+      .concat(new Array(FIELDS.length + 1).fill({ wch: 12 }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'الدرجات');
 
@@ -1604,7 +1667,7 @@ function exportXlsx() {
       ['آخر تحديث', arDate(s.updatedAt || s.createdAt)],
       ['عدد الطلبة', s.rows.length],
       ['عدد الأسابيع', s.weeks || WEEKS],
-      ['أقصى درجة', s.max || 10],
+      ['درجات كل بند', FIELDS.map((f) => f.label + ' من ' + maxOf(s, f.key)).join(' · ')],
       ['متوسط الفصل', st.classAvg != null ? Math.round(st.classAvg * 100) / 100 : ''],
       ['', ''],
       ['متوسط كل أسبوع', ''],
@@ -1617,12 +1680,12 @@ function exportXlsx() {
     XLSX.utils.book_append_sheet(wb, ws2, 'المتوسطات');
 
     // ورقة الترتيب
-    const rank = [['#', 'الاسم', 'المتوسط', 'غياب']];
+    const rank = [['#', 'الاسم', 'متوسط الشهر (من ' + fieldMaxSum(s) + ')']];
     st.ranked.filter((p) => p.avg != null).forEach((p, i) => {
-      rank.push([i + 1, p.name || 'بدون اسم', Math.round(p.avg * 100) / 100, p.absence || 0]);
+      rank.push([i + 1, p.name || 'بدون اسم', Math.round(p.avg * 100) / 100]);
     });
     const ws3 = XLSX.utils.aoa_to_sheet(rank);
-    ws3['!cols'] = [{ wch: 5 }, { wch: 24 }, { wch: 12 }, { wch: 8 }];
+    ws3['!cols'] = [{ wch: 5 }, { wch: 24 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, ws3, 'الترتيب');
 
     wb.Workbook = { Views: [{ RTL: true }] };
@@ -1660,7 +1723,6 @@ function buildPrintDom() {
   const weeks = s.weeks || WEEKS;
   const byId = {};
   st.people.forEach((p) => { byId[p.id] = p; });
-  const max = s.max || 10;
 
   const kpis = '<div class="pdf-kpis">' +
     '<div class="pdf-kpi"><div class="k">متوسط الفصل</div><div class="v">' + fmt(st.classAvg) + '</div></div>' +
@@ -1682,7 +1744,8 @@ function buildPrintDom() {
         '<td><b>' + fmt(p.perWeek ? p.perWeek[w] : null) + '</b></td></tr>';
     }).join('');
     const head = '<tr><th>م</th><th class="name-cell">الاسم</th>' +
-      FIELDS.map((f) => '<th>' + f.label + '</th>').join('') + '<th>متوسط الأسبوع</th></tr>';
+      FIELDS.map((f) => '<th>' + f.label + '<br><span style="font-size:9px;font-weight:600">من ' + maxOf(s, f.key) + '</span></th>').join('') +
+      '<th>متوسط الأسبوع<br><span style="font-size:9px;font-weight:600">من ' + fieldMaxSum(s) + '</span></th></tr>';
     const foot = '<tr><td></td><td class="name-cell">متوسط البند</td>' +
       FIELDS.map((f) => {
         const fs = st.fieldStats.find((x) => x.key === f.key);
@@ -1690,10 +1753,10 @@ function buildPrintDom() {
       }).join('') + '<td>' + fmt(st.weekStats[w - 1] ? st.weekStats[w - 1].avg : null) + '</td></tr>';
     html += '<div class="pdf-page">' +
       '<h1>' + esc(s.name) + ' — ' + WEEK_LABELS[w - 1] + '</h1>' +
-      '<div class="pdf-sub">مساعد المعلم · ' + esc(arDate(s.updatedAt || s.createdAt)) + ' · الدرجات من ' + max + '</div>' +
+      '<div class="pdf-sub">مساعد المعلم · ' + esc(arDate(s.updatedAt || s.createdAt)) + '</div>' +
       (w === 1 ? kpis : '') +
       '<table><thead>' + head + '</thead><tbody>' + rows + foot + '</tbody></table>' +
-      '<div class="pdf-foot">صفحة ' + w + ' من ' + (weeks + 1) + ' · كل الخانات محفوظة زي ما اتكتبت</div>' +
+      '<div class="pdf-foot">صفحة ' + w + ' من ' + (weeks + 2) + ' · كل الخانات محفوظة زي ما اتكتبت</div>' +
       '</div>';
   }
 
@@ -1702,19 +1765,42 @@ function buildPrintDom() {
     const wk = [];
     for (let w = 1; w <= weeks; w++) wk.push('<td>' + fmt(p.perWeek[w]) + '</td>');
     return '<tr><td>' + (i + 1) + '</td><td class="name-cell">' + esc(p.name || 'بدون اسم') + '</td>' +
-      wk.join('') + '<td>' + (p.absence || 0) + '</td><td><b>' + fmt(p.avg) + '</b></td></tr>';
+      wk.join('') + '<td><b>' + fmt(p.avg) + '</b></td></tr>';
   }).join('');
+  const monRows = st.ranked.filter((p) => p.avg != null).map((p) => {
+    const row = s.rows.find((r) => r.id === p.id) || { cells: {} };
+    const cs = FIELDS.map((f) => {
+      const fa = fieldAvgOf(row, f.key);
+      return '<td>' + fmt(fa.avg) + '</td>';
+    }).join('');
+    return '<tr><td class="name-cell">' + esc(p.name || 'بدون اسم') + '</td>' + cs + '<td><b>' + fmt(p.avg) + '</b></td></tr>';
+  }).join('');
+  const monHead = '<tr><th class="name-cell">الاسم</th>' +
+    FIELDS.map((f) => '<th>متوسط ' + f.label + '<br><span style="font-size:9px;font-weight:600">من ' + maxOf(s, f.key) + '</span></th>').join('') +
+    '<th>المتوسط العام<br><span style="font-size:9px;font-weight:600">من ' + fieldMaxSum(s) + '</span></th></tr>';
+  const monFoot = '<tr><td class="name-cell">متوسط الفصل</td>' +
+    FIELDS.map((f) => {
+      const fs = st.fieldStats.find((x) => x.key === f.key);
+      return '<td>' + fmt(fs ? fs.avg : null) + '</td>';
+    }).join('') + '<td>' + fmt(st.classAvg) + '</td></tr>';
+  html += '<div class="pdf-page">' +
+    '<h1>' + esc(s.name) + ' — متوسط الشهر</h1>' +
+    '<div class="pdf-sub">مساعد المعلم · ' + esc(arDate(s.updatedAt || s.createdAt)) + '</div>' +
+    '<table><thead>' + monHead + '</thead><tbody>' + monRows + monFoot + '</tbody></table>' +
+    '<div class="pdf-foot">الخانات دي محسوبة من درجات الأسابيع، مش مكتوبة بإيد</div>' +
+    '</div>';
   const sumHead = '<tr><th>الترتيب</th><th class="name-cell">الاسم</th>' +
-    WEEK_LABELS.slice(0, weeks).map((l) => '<th>' + l + '</th>').join('') + '<th>غياب</th><th>المتوسط</th></tr>';
+    WEEK_LABELS.slice(0, weeks).map((l) => '<th>' + l + '</th>').join('') +
+    '<th>متوسط الشهر<br><span style="font-size:9px;font-weight:600">من ' + fieldMaxSum(s) + '</span></th></tr>';
   const sumFoot = '<tr><td></td><td class="name-cell">متوسط الفصل</td>' +
-    st.weekStats.map((w) => '<td>' + fmt(w.avg) + '</td>').join('') + '<td>—</td><td>' + fmt(st.classAvg) + '</td></tr>';
+    st.weekStats.map((w) => '<td>' + fmt(w.avg) + '</td>').join('') + '<td>' + fmt(st.classAvg) + '</td></tr>';
   html += '<div class="pdf-page">' +
     '<h1>' + esc(s.name) + ' — الملخص والترتيب</h1>' +
     '<div class="pdf-sub">مساعد المعلم · ' + esc(arDate(s.updatedAt || s.createdAt)) + '</div>' +
     '<table><thead>' + sumHead + '</thead><tbody>' + sumRows + sumFoot + '</tbody></table>' +
     '<div class="pdf-foot">متوسط البند لكل أسبوع: ' +
     st.fieldStats.map((f) => f.label + '=' + fmt(f.avg)).join(' · ') + '</div>' +
-    '<div class="pdf-foot">صفحة ' + (weeks + 1) + ' من ' + (weeks + 1) + ' · اتحسبت على الجهاز بدون رفع أي بيانات</div>' +
+    '<div class="pdf-foot">صفحة ' + (weeks + 2) + ' من ' + (weeks + 2) + ' · اتحسبت على الجهاز بدون رفع أي بيانات</div>' +
     '</div>';
 
   const stage = $('#pdf-stage');
@@ -2176,8 +2262,8 @@ function bind() {
     }
     kpWrite(k);
   });
-  $('#kp-prev').addEventListener('click', () => kpFocus(kpIndex() - 1, true));
-  $('#kp-next').addEventListener('click', () => kpFocus(kpIndex() + 1, true));
+  const kpP = $('#kp-prev'); if (kpP) kpP.addEventListener('click', () => kpFocus(kpIndex() - 1, true));
+  const kpN = $('#kp-next'); if (kpN) kpN.addEventListener('click', () => kpFocus(kpIndex() + 1, true));
 
   // بحث
   ['#search-grid', '#search-rank'].forEach((sel) => {
@@ -2254,10 +2340,20 @@ function bind() {
   });
 
   // المتوسطات
-  $('#toggle-absence').addEventListener('change', (e) => {
-    state.includeAbsence = e.target.checked;
-    saveSheet(); renderAverages();
-  });
+  const maxBox = $('#max-inputs');
+  if (maxBox) {
+    maxBox.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-max]');
+      if (!inp) return;
+      const key = inp.getAttribute('data-max');
+      const v = Math.max(1, Math.min(100, Math.round(Number(inp.value) || 0)));
+      if (!v) return;
+      state.sheet.fieldMax = state.sheet.fieldMax || fieldMaxDefaults();
+      state.sheet.fieldMax[key] = v;
+      saveSheet();
+    });
+    maxBox.addEventListener('change', () => { renderGrid(); renderAverages(); renderRank(); renderClass(); });
+  }
   $('#avg-sort').addEventListener('change', (e) => {
     state.avgSort = e.target.value === 'name' ? 'name' : 'avg';
     renderAverages();
@@ -2393,4 +2489,4 @@ function init() {
 document.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
-</html>
+  </html>
