@@ -226,6 +226,17 @@ table.data thead .name-col{z-index:4;background:var(--card-2)}
 table.data tbody tr:nth-child(even) .name-col{background:var(--card-2)}
 table.data tbody tr:nth-child(even) td{background:var(--card-2)}
 table.data td.avg,table.data th.avg{color:var(--primary);font-weight:800}
+/* مصغّرة صورة الأسبوع في مربع الرفع + شرائح الأسابيع */
+.upload-box{position:relative}
+.upload-thumb{display:block;width:100%;max-width:220px;height:120px;object-fit:cover;border-radius:14px;
+  margin:0 auto;border:1px solid var(--line);box-shadow:0 4px 12px rgba(20,32,30,.12)}
+.upload-ok{position:absolute;top:8px;inset-inline-end:12px;width:26px;height:26px;border-radius:50%;
+  background:#2f9e6b;color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center}
+.chip{display:flex;align-items:center;gap:6px;justify-content:center}
+.chip.has-photo{flex-direction:column;gap:4px;padding:6px}
+.chip-thumb{width:100%;height:34px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.chip-lbl{font-size:12px}
+.chip-tick{font-size:10px;color:#2f9e6b;font-weight:800;line-height:1}
 /* ملف مخفي بيقبل اللمس على أندرويد (display:none بيمنع الفتح) */
 .sr-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-align:center}
@@ -598,12 +609,13 @@ table.data .name-col{min-width:88px;max-width:96px}
 
   <!-- ============ رفع ============ -->
   <section id="view-upload" class="view is-active">
-    <div class="upload-box">
-      <div class="cam">📷</div>
-      <h3>صوّر ورقة الأسبوع</h3>
+    <div class="upload-box" id="upload-box">
+      <div class="cam" id="upload-thumb-wrap">📷</div>
+      <h3 id="upload-title">صوّر ورقة الأسبوع</h3>
       <p>١٠–١٥ صفًا في الكادر · الموبايل موازٍ للورقة · إضاءة من غير ظل</p>
       <label id="btn-camera" class="btn primary" for="input-camera" role="button" tabindex="0">افتح الكاميرا</label>
       <label id="btn-gallery" class="btn outline" for="input-gallery" role="button" tabindex="0">اختار صورًا من المعرض</label>
+      <button id="btn-photo-clear" class="btn ghost small" type="button" hidden>امسحي صورة الأسبوع ده</button>
     </div>
 
     <div class="card week-card">
@@ -1275,16 +1287,21 @@ function renderClassRow() {
 function weekChipsHtml(activeWeek, idPrefix) {
   let out = '';
   for (let w = 1; w <= WEEKS; w++) {
-    const has = !!state.refs[String(w)];
-    out += '<button class="chip' + (w === 5 ? ' w5' : '') + (w === activeWeek ? ' is-active' : '') +
+    const src = state.refs[String(w)];
+    const has = !!src;
+    out += '<button class="chip' + (w === 5 ? ' w5' : '') + (has ? ' has-photo' : '') +
+      (w === activeWeek ? ' is-active' : '') +
       '" type="button" data-week="' + w + '" data-prefix="' + idPrefix + '">' +
-      WEEK_LABELS[w - 1] + (has ? ' ✓' : '') + '</button>';
+      (has ? '<img class="chip-thumb" alt="" src="' + src + '">' : '') +
+      '<span class="chip-lbl">' + WEEK_LABELS[w - 1] + '</span>' + (has ? '<span class="chip-tick">✓</span>' : '') +
+      '</button>';
   }
   return out;
 }
 
 function renderUpload() {
   const s = state.sheet;
+  renderUploadBox();
   const chips = $('#week-chips');
   if (chips) chips.innerHTML = weekChipsHtml(state.week, 'up');
   const hint = $('#week-hint');
@@ -1610,6 +1627,31 @@ function renderRank() {
       '<span class="nm">' + esc(p.name || 'بدون اسم') + wk + '</span>' +
       '<span class="sc">' + fmt(p.avg) + '</span></div>';
   }).join('');
+}
+
+/* ================= مربع الرفع ================= */
+function renderUploadBox() {
+  const src = state.refs[String(state.week)];
+  const wrap = $('#upload-thumb-wrap');
+  const title = $('#upload-title');
+  const clear = $('#btn-photo-clear');
+  const camLabel = $('#btn-camera');
+  const galLabel = $('#btn-gallery');
+  if (!wrap) return;
+  if (src) {
+    wrap.innerHTML = '<img class="upload-thumb" alt="صورة ' + WEEK_LABELS[state.week - 1] + '" src="' + src + '">' +
+      '<span class="upload-ok">✓</span>';
+    if (title) title.textContent = 'صورة ' + WEEK_LABELS[state.week - 1] + ' جاهزة';
+    if (clear) clear.hidden = false;
+    if (camLabel) camLabel.textContent = 'استبدال بصورة من الكاميرا';
+    if (galLabel) galLabel.textContent = 'استبدال بصورة من المعرض';
+  } else {
+    wrap.innerHTML = '📷';
+    if (title) title.textContent = 'صوّر ورقة الأسبوع';
+    if (clear) clear.hidden = true;
+    if (camLabel) camLabel.textContent = 'افتح الكاميرا';
+    if (galLabel) galLabel.textContent = 'اختار صورًا من المعرض';
+  }
 }
 
 /* ================= درجات الصف ================= */
@@ -2293,6 +2335,16 @@ function bind() {
     if (!files.length) { toast('مفيش صورة اتاختارت — جرّبي تاني من زرار «اختار صورًا من المعرض»', 4200); return; }
     let w = state.week;
     files.forEach((f) => { setWeekPhoto(f, w); w = w % WEEKS + 1; });
+  });
+  const clr = $('#btn-photo-clear');
+  if (clr) clr.addEventListener('click', () => {
+    const wk = state.week;
+    if (!state.refs[String(wk)]) return;
+    if (!confirm('امسحي صورة ' + WEEK_LABELS[wk - 1] + '؟ الدرجات مش هتتأثر.')) return;
+    delete state.refs[String(wk)];
+    idbDel(wk).catch(() => {});
+    renderView();
+    toast('صورة ' + WEEK_LABELS[wk - 1] + ' اتمسحت', 3200);
   });
   $('#btn-open-grid').addEventListener('click', () => setView('grid'));
   $('#btn-names').addEventListener('click', () => setView('names'));
