@@ -1661,13 +1661,14 @@ async function handleFile(file) {
 }
 /* نفس المعالجة بعد القراءة: تجميع الصفحات، فحص الحجم، ثم العرض */
 function applyParsed(parsedList, fromPdf) {
-  var parsedRows = [], plan = null, header = null, bandH = 0, ncols = 0;
+  var parsedRows = [], plan = null, header = null, bandH = 0, ncols = 0, nbands = 0;
   parsedList.forEach(function (pr) {
     (pr.rows || []).forEach(function (r) { parsedRows.push(r); });
     if (!plan && pr.plan) plan = pr.plan;
     if (!header && pr.header) header = pr.header;
     if (pr.bandH > bandH) bandH = pr.bandH;
     if (pr.ncols > ncols) ncols = pr.ncols;
+    if ((pr.bands || 0) > nbands) nbands = pr.bands || 0;
   });
   var scale = (lastPrep && lastPrep.scale) || 1;
   var bandSrc = bandH ? bandH / scale : 0;              // ارتفاع الصف بالبكسل في الملف الأصلي
@@ -1679,10 +1680,23 @@ function applyParsed(parsedList, fromPdf) {
     showError('الصورة صغيرة جدًا لقراءة الكشف: كل صف حوالي ' + Math.round(bandSrc) + ' بكسل بس، والأرقام مش باينة. صوّري الورقة تاني بالكاميرا من جوه التطبيق، والورقة كاملة جوه الإطار.');
     return;
   }
+  var srcLong = (lastPrep && lastPrep.src) || 0;
+  if (ncols >= 6 && srcLong && srcLong < 1100) {
+    state.rows = []; state.edited = {};
+    render();
+    showError('الصورة صغيرة جدًا: عرض الكشف ' + Math.round(srcLong) + ' بكسل بس، وخانة الرقم فيها كام بكسل. صوّري الورقة بالكاميرا من جوه التطبيق، والورقة كاملة جوه الإطار، عشان الأرقام تبان.');
+    return;
+  }
+  if (nbands <= 1 && ncols >= 8) {
+    state.rows = []; state.edited = {};
+    render();
+    showError('مش لاقي صفوف الكشف: الورقة باينة بس خطوط الصفوف مش واضحة، فمش هعرض صف واحد بدال الخمسين. صوّري تاني والموبايل فوق الورقة مباشرة، وخلي الورقة كاملة جوه الإطار.');
+    return;
+  }
   if (ncols >= 3 && !plan) {
     state.rows = []; state.edited = {};
     render();
-    showError('مقدرتش أحدد أعمدة الكشف (' + ncols + ' عمود). صوّري الورقة تاني من جوه التطبيق والورقة كاملة جوه الإطار، عشان الأرقام تتحط في مكانها الصح.');
+    showError('مش لاقي مجموعات الأسابيع في الكشف: المفروض أربع مجموعات، كل واحدة خمسة أعمدة (صفي · منزلي · تقييم · سلوك · متوسط الأسبوع)، وبعدهم المتوسط الشهري وأربع خانات. اتأكدي إن الورقة كاملة جوه الصورة من اليمين للشمال وجرّبي تاني.');
     return;
   }
   var savedNames = loadNames();
