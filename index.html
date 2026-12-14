@@ -418,7 +418,7 @@ function render() {
         '<span class="cell"><bdi dir="ltr">' + esc(shown) + '</bdi></span></td>';
     }).join('');
     var t = weekTotal(r, w);
-    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi></td>' + cells +
+    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' + cells +
       '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td></tr>';
   }).join('');
   $('#tfoot').innerHTML = '<tr><td class="n" dir="rtl"><bdi>متوسط العمود</bdi></td>' +
@@ -436,7 +436,7 @@ function render() {
       cells += '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td>';
     }
     var m = monthAvg(r);
-    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi></td>' +
+    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' +
       '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b></td>' + cells + '</tr>';
   }).join('');
   var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>';
@@ -1199,11 +1199,13 @@ async function analyze(img, onStep) {
         return n;
       });
     }
-    var name = '';
+    var name = '', nameConf = 0;
     try {
       var nc = cells[nameIdx];
       var nr = await ocrCell(cv, nc.x0, b.y0, nc.x1, b.y1, 'ara', 6, '', 110);
       name = arabicName(nr.words) || String(nr.text || '').replace(/[^\u0621-\u064A\s]/g, '').trim();
+      var nw = (nr.words || []).filter(function (x) { return x && x.text && /[\u0621-\u064A]/.test(x.text); });
+      nameConf = nw.length ? Math.max.apply(null, nw.map(function (x) { return x.conf || 0; })) : 0;
     } catch (e) {}
     /* موديل الأرقام: يكمّل الخانات اللي tesseract ما قراهاش، ويقرا الصف كله لو باين إنه بخط الإيد */
     var mreads = [], handRow = false;
@@ -1225,7 +1227,7 @@ async function analyze(img, onStep) {
     }
     report();
     if (!nums.length && !mreads.length && !handRow) continue;
-    rows.push({ id: 'r' + i, name: name, nums: nums, band: b, mreads: mreads, handRow: handRow, ncols: cells.length, nameIdx: nameIdx, cells: cells });
+    rows.push({ id: 'r' + i, name: name, nameConf: nameConf, nums: nums, band: b, mreads: mreads, handRow: handRow, ncols: cells.length, nameIdx: nameIdx, cells: cells });
   }
   /* نظام الأرقام من قراءات الموديل نفسها (عربي ٠-٩ أو إنجليزي 0-9) */
   var sheetScript = 'arabic', massAr = 0, massEn = 0;
@@ -1421,10 +1423,15 @@ function rowsToModel(parsed, plan, names) {
       if (numVal && names[numVal - 1]) listName = names[numVal - 1];
       else if (names[idx]) listName = names[idx];
     }
-    var finalName = listName || ocrName || ('طالب ' + (idx + 1));
+    /* الاسم المطبوع هو الحقيقة؛ القائمة بتكمّل بس، والاختلاف بيبان */
+    var ocrOk = !!ocrName && !/^طالب\s/.test(ocrName) && ocrName.split(/\s+/).length >= 2 && (p.nameConf || 0) >= 60;
+    var normN = function (t) { return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, ''); };
+    var conflict = !!(ocrOk && listName && normN(ocrName) !== normN(listName));
+    var finalName = ocrOk ? ocrName : (listName || ('طالب ' + (numVal || idx + 1)));   // مفيش اسم نصف مقروء
     return {
       id: p.id + '_' + idx,
       name: finalName,
+      nameConflict: conflict,
       nameMissing: !finalName || /^طالب\s/.test(finalName),
       weeks: weeks,
       review: !!sameAll && weeks.length > 0
