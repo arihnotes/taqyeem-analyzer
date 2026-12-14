@@ -296,7 +296,7 @@ function renderReview() {
   if (state.tplHint) msgs.push('بعض الأرقام قُرئت بمطابقة الشكل — راجعيها.');
   if (state.zeroHint) msgs.push('بعض الخانات كان شكلها غير واضح فتُركت «؟» بدل تخمين الرقم.');
   if (state.arabicHint) msgs.push('الكشف فيه أرقام عربية (٠١٢٣) والتطبيق لم يقرأها بدقة — يلزم مراجعة الأرقام.');
-  if (state.lowRes) msgs.push('دقة الصورة منخفضة، وقد لا تُقرأ الأرقام. ارفعي صورة أوضح أو صوّري الورقة بالكاميرا.');
+  if (state.lowRes && flaggedCount > 0) msgs.push('دقة الصورة منخفضة، وقد لا تُقرأ بعض الأرقام. ارفعي صورة أوضح أو صوّري الورقة بالكاميرا.');
   if (msgs.length) { el.hidden = false; el.innerHTML = '⚠️ ' + msgs.join(' '); }
   else el.hidden = true;
 }
