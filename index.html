@@ -79,6 +79,11 @@ tfoot td.big{color:var(--primary-strong);font-size:12.5px}
 .warn-line{background:#fff8e6;border:1px solid #ecd9a6;color:#8a6a1f;border-radius:10px;padding:7px 10px;
   font-size:11.5px;font-weight:700;margin:0 2px 8px;text-align:center}
 #avg-table th.n,#avg-table td.n{width:38%}
+td.n{direction:rtl;unicode-bidi:isolate;text-align:right}
+td.n bdi{unicode-bidi:isolate}
+td.v,td.avg,td.none,tfoot td,tfoot td.big{unicode-bidi:isolate}
+td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
+.kp-head bdi{unicode-bidi:isolate}
 </style>
 </head>
 <body>
@@ -307,15 +312,15 @@ function render() {
       var v = valOf(r, w, f.key);
       var shown = fl ? '؟' : (v == null ? '' : String(v));
       return '<td class="v' + (fl ? ' flag' : '') + '" data-row="' + i + '" data-w="' + w + '" data-key="' + f.key + '">' +
-        '<span class="cell">' + esc(shown) + '</span></td>';
+        '<span class="cell"><bdi dir="ltr">' + esc(shown) + '</bdi></span></td>';
     }).join('');
     var t = weekTotal(r, w);
-    return '<tr><td class="n">' + esc(r.name) + '</td>' + cells +
-      '<td class="' + (t == null ? 'none' : 'avg') + '">' + fmt(t) + '</td></tr>';
+    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi></td>' + cells +
+      '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td></tr>';
   }).join('');
-  $('#tfoot').innerHTML = '<tr><td class="n">متوسط العمود</td>' +
-    FIELDS.map(function (f) { return '<td class="big">' + fmt(colAvg(w, f.key)) + '</td>'; }).join('') +
-    '<td class="big">' + fmt(weekAvg(w)) + '</td></tr>';
+  $('#tfoot').innerHTML = '<tr><td class="n" dir="rtl"><bdi>متوسط العمود</bdi></td>' +
+    FIELDS.map(function (f) { return '<td class="big"><bdi>' + fmt(colAvg(w, f.key)) + '</bdi></td>'; }).join('') +
+    '<td class="big"><bdi>' + fmt(weekAvg(w)) + '</bdi></td></tr>';
 
   var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>';
   for (var k = 0; k < nWeeks; k++) head += '<th>' + weekLabel(k) + '<span>من ٢٥</span></th>';
@@ -325,14 +330,14 @@ function render() {
     var cells = '';
     for (var k2 = 0; k2 < nWeeks; k2++) {
       var t = weekTotal(r, k2);
-      cells += '<td class="' + (t == null ? 'none' : 'avg') + '">' + fmt(t) + '</td>';
+      cells += '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td>';
     }
     var m = monthAvg(r);
-    return '<tr><td class="n">' + esc(r.name) + '</td>' +
-      '<td class="' + (m == null ? 'none' : 'avg') + '"><b>' + fmt(m) + '</b></td>' + cells + '</tr>';
+    return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi></td>' +
+      '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b></td>' + cells + '</tr>';
   }).join('');
-  var foot = '<tr><td class="n">متوسط الفصل</td><td class="big">' + fmt(classMonthAvg()) + '</td>';
-  for (var k3 = 0; k3 < nWeeks; k3++) foot += '<td class="big">' + fmt(weekAvg(k3)) + '</td>';
+  var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>';
+  for (var k3 = 0; k3 < nWeeks; k3++) foot += '<td class="big"><bdi>' + fmt(weekAvg(k3)) + '</bdi></td>';
   foot += '</tr>';
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
@@ -347,7 +352,7 @@ function openKeypad(rowIdx, weekIdx, key) {
   if (!row) return;
   state.kp = { row: rowIdx, week: weekIdx, key: key, buf: '' };
   var f = FIELDS.filter(function (x) { return x.key === key; })[0] || { label: '', max: 10 };
-  $('#kp-where').textContent = row.name + ' · ' + weekLabel(weekIdx) + ' · ' + f.label;
+  $('#kp-where').innerHTML = '<bdi dir="rtl">' + esc(cleanName(row.name)) + '</bdi> · ' + weekLabel(weekIdx) + ' · ' + f.label;
   $('#kp-cur').textContent = 'من ' + f.max;
   var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '10', 'مسح', 'تم'];
   $('#kp-grid').innerHTML = keys.map(function (k) {
@@ -690,13 +695,24 @@ function digitsFromWords(words) {
   out.sort(function (a, b) { return a.x0 - b.x0; });
   return out;
 }
+function cleanName(s) {
+  return String(s == null ? '' : s)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 function arabicName(words) {
+  var list = (words || []).slice();
+  var boxed = list.filter(function (w) { return w && w.bbox && typeof w.bbox.x0 === 'number'; });
+  if (list.length > 1 && boxed.length === list.length) {
+    list.sort(function (a, b) { return b.bbox.x0 - a.bbox.x0; });   // ترتيب الكلمات من اليمين إلى اليسار
+  }
   var parts = [];
-  (words || []).forEach(function (w) {
-    var t = String(w.text || '').replace(/[^\u0621-\u064A\u0660-\u0669\u06F0-\u06F9\s]/g, '').trim();
+  list.forEach(function (w) {
+    var t = cleanName(String((w && w.text) || '').replace(/[^\u0621-\u064A\u0660-\u0669\u06F0-\u06F9\s]/g, ''));
     if (t && t.replace(/\s/g, '').length >= 2) parts.push(t);
   });
-  return parts.join(' ').trim();
+  return cleanName(parts.join(' '));
 }
 
 /* خطوط عمودية */
@@ -960,13 +976,24 @@ function digitsFromWords(words) {
   out.sort(function (a, b) { return a.x0 - b.x0; });
   return out;
 }
+function cleanName(s) {
+  return String(s == null ? '' : s)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 function arabicName(words) {
+  var list = (words || []).slice();
+  var boxed = list.filter(function (w) { return w && w.bbox && typeof w.bbox.x0 === 'number'; });
+  if (list.length > 1 && boxed.length === list.length) {
+    list.sort(function (a, b) { return b.bbox.x0 - a.bbox.x0; });   // ترتيب الكلمات من اليمين إلى اليسار
+  }
   var parts = [];
-  (words || []).forEach(function (w) {
-    var t = String(w.text || '').replace(/[^\u0621-\u064A\u0660-\u0669\u06F0-\u06F9\s]/g, '').trim();
+  list.forEach(function (w) {
+    var t = cleanName(String((w && w.text) || '').replace(/[^\u0621-\u064A\u0660-\u0669\u06F0-\u06F9\s]/g, ''));
     if (t && t.replace(/\s/g, '').length >= 2) parts.push(t);
   });
-  return parts.join(' ').trim();
+  return cleanName(parts.join(' '));
 }
 
 /* خطوط عمودية */
