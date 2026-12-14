@@ -53,6 +53,9 @@ tfoot td.big{color:var(--primary-strong);font-size:12.5px}
 .note b{color:var(--warn)}
 .hint{margin-top:10px;font-size:11px;color:var(--ink-soft);text-align:center;line-height:1.7}
 .empty-hint{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--ink-soft);text-align:center;line-height:1.7}
+#names-input{width:100%;border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-family:inherit;font-size:13px;line-height:1.6;color:var(--ink);background:#fbfdfc;resize:vertical}
+.names-hint{font-size:11px;color:var(--ink-soft);line-height:1.7;margin:0 4px 8px}
+#names-save{margin-top:8px;width:100%;border:1px solid var(--line);background:var(--primary-soft);color:var(--primary-strong);border-radius:12px;padding:10px;font-family:inherit;font-size:13px;font-weight:800}
 .reading{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);text-align:center}
 .reading .spin{width:34px;height:34px;margin:0 auto 10px;border-radius:50%;border:3px solid var(--primary-soft);
   border-top-color:var(--primary);animation:sp .9s linear infinite}
@@ -112,13 +115,19 @@ td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
     <button id="btn-cam" class="ghost" type="button">التقاط بالكاميرا</button>
     <button id="btn-fix-all" class="ghost" type="button">مسح القراءة والبدء من جديد</button>
   </div>
-  <label class="sr"><input id="file-gallery" type="file" accept="image/*,image/heic,image/heif"></label>
+  <label class="sr"><input id="file-gallery" type="file" accept="image/*,image/heic,image/heif,application/pdf,.pdf"></label>
   <label class="sr"><input id="file-camera" type="file" accept="image/*" capture="environment"></label>
 
   <div class="seg" id="seg-mode" role="group" aria-label="نوع الأرقام في الكشف">
     <button type="button" data-mode="auto" class="on">تلقائي</button>
     <button type="button" data-mode="print">أرقام مطبوعة</button>
     <button type="button" data-mode="hand">خط إيد</button>
+  </div>
+  <div class="card" id="names-card">
+    <h2><span>قائمة الأسماء</span><span id="names-info">مش محفوظة</span></h2>
+    <div class="names-hint">الصقي أسماء الفصل، اسم في كل سطر. الصف الأول في الكشف ياخد أول اسم، والتاني التاني، وهكذا. ولو عمود «رقم» مقروء، الرقم هو اللي بيحدد الاسم.</div>
+    <textarea id="names-input" rows="4" spellcheck="false" placeholder="مريم عبد الله حسن&#10;حمد محمود سيد"></textarea>
+    <button id="names-save" class="ghost" type="button">حفظ الأسماء</button>
   </div>
   <div id="review" class="note" hidden style="background:#fdecec;border-color:#f3c2c2;color:#8f2b2b"></div>
 
@@ -215,6 +224,10 @@ var LS_KEY = 'sm.ocr.v1';
 var state = { rows: [], edited: {}, week: 0, arabicHint: false, lowRes: false, kp: null, scriptMode: 'auto', handMode: false };
 var DIGIT_TH = 0.93;          // حد ثقة موديل الأرقام: أقل من كده الخانة تبقى «؟» (اتعاير على كشف مصوّر: ٠.٩٠ قرا ٣٥/٥٠ فيهم واحد غلط، ٠.٩٣ قرا ٣٠/٥٠ كلهم صح)
 var MODE_KEY = 'sm.mode.v1';
+var NAMES_KEY = 'sm.names.v1';
+function loadNames() {
+  try { var raw = localStorage.getItem(NAMES_KEY); var a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
 
 function $(s, r) { return (r || document).querySelector(s); }
 function esc(s) {
@@ -971,7 +984,8 @@ function findVLines(cv, y0, y1) {
 }
 async function ocrCell(cv, x0, y0, x1, y1, langs, psm, whitelist, targetH) {
   var pad = 3;
-  var c = cropBand(cv, Math.max(0, y0 + pad), y1 - pad, Math.max(0, x0 + pad), x1 - pad, targetH || 80);
+  var padX = Math.max(3, Math.round((x1 - x0) * 0.12));
+  var c = cropBand(cv, Math.max(0, y0 + pad), y1 - pad, Math.max(0, x0 + padX), x1 - padX, targetH || 80);
   return await ocrCanvas(langs, c, psm, whitelist);
 }
 function bestDigit(res) {
@@ -1033,6 +1047,12 @@ function modelCellRead(gray, gw, cell, band) {
 async function analyze(img, onStep) {
   var cv = preprocess(img);
   var bands = findBands(cv);
+  /* خطوط الأعمدة: تُقاس على جسم الجدول كله (أدق بكتير من شريط شريط) */
+  var vxAll = [];
+  if (bands.length >= 2) {
+    vxAll = findVLines(cv, bands[0].y0, bands[bands.length - 1].y1);
+    if (vxAll.length < 3) vxAll = [];
+  }
   var mode = state.scriptMode || 'auto';
   var libOk = (mode !== 'print') && await digitModelReady();
   var gray = libOk ? _grayOf(cv) : null;
@@ -1047,7 +1067,7 @@ async function analyze(img, onStep) {
   var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total)); };
   for (var i = 0; i < bands.length; i++) {
     var b = bands[i];
-    var vx = findVLines(cv, b.y0, b.y1);
+    var vx = vxAll.length >= 3 ? vxAll : findVLines(cv, b.y0, b.y1);
     var cells = [];
     if (vx.length >= 3) {
       for (var k = 0; k + 1 < vx.length; k++) cells.push({ x0: vx[k], x1: vx[k + 1] });
@@ -1168,7 +1188,8 @@ async function analyze(img, onStep) {
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
       if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
       var kx = Math.round(m.x0);
-      if (byX[kx] && byX[kx].conf >= 55 && !r.handRow) return;   // tesseract قراها بثقة؟ الموديل مش بيغيّرها
+      /* الموديل هو المرجع في خانة الرقم. لو tesseract مختلف معاه، الخانة تبقى «؟» مش رقم مخمّن */
+      if (byX[kx] && byX[kx].v !== bi) { byX[kx] = { v: bi, conf: 40, x0: m.x0 }; return; }
       byX[kx] = { v: bi, conf: Math.round(bp * 100), x0: m.x0 };
     });
     var nums = [];
@@ -1219,7 +1240,7 @@ function planColumns(ncols, hdr) {
     var wk = rest / per;
     if (wk < 1 || wk > 8) return;
     var sc = base;
-    if (hW) sc += (wk === hW ? 10 : -10);
+    if (hW >= 2) sc += (wk === hW ? 10 : -10);
     if (hM) sc += (monthly ? 7 : -7);
     if (hN) sc += (lead ? 6 : -6);
     cands.push({ per: per, lead: lead, monthly: monthly ? 4 : 0, weeks: wk, score: sc });
@@ -1249,8 +1270,42 @@ function isHeaderRow(p) {
   if (!nm || !HEADER_WORDS.test(nm)) return false;
   return !(p.nums || []).some(function (c) { return c && c.conf >= 55; });
 }
-function rowsToModel(parsed, plan) {
+var HEADER_NAME = /الأسبوع|اسبوع|المتوسط|الشهري|شهري|اسم\s*الطالب|الاسم|رقم|صفي|منزلي|تقييم|سلوك|كشف|الفصل/;
+function isHeaderName(p) {
+  var nm = String((p && p.name) || '').trim();
+  if (!nm) return true;
+  return HEADER_NAME.test(nm);
+}
+function rowsToModel(parsed, plan, names) {
   var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
+  var hs2 = src.map(function (p) { return (p.band ? (p.band.y1 - p.band.y0) : 0); }).filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; });
+  var medH = hs2.length ? hs2[Math.floor(hs2.length / 2)] : 0;
+  var cut = 0, usedRun = false;
+  if (plan && plan.lead) {
+    var nums2 = src.map(function (p) {
+      var c0 = rowSeq(p)[0];
+      return (c0 && c0.v >= 1 && c0.v <= 400) ? c0.v : null;
+    });
+    var bestI = -1, bestLen = 0;
+    for (var i2 = 0; i2 < nums2.length; i2++) {
+      if (nums2[i2] == null) continue;
+      var len = 1, prev = nums2[i2];
+      for (var j2 = i2 + 1; j2 < nums2.length; j2++) {
+        if (nums2[j2] == null) continue;
+        if (nums2[j2] > prev) { len++; prev = nums2[j2]; } else break;
+      }
+      if (len > bestLen) { bestLen = len; bestI = i2; }
+    }
+    if (bestLen >= 3 && bestI > 0) { cut = bestI; usedRun = true; }
+  }
+  if (!usedRun) {
+    while (cut < src.length && cut < 2) {
+      var p0 = src[cut];
+      var bh = p0.band ? (p0.band.y1 - p0.band.y0) : 0;
+      if ((medH && bh > medH * 1.25) || isHeaderName(p0)) cut++; else break;
+    }
+  }
+  if (src.length - cut > 0) src = src.slice(cut);
   if (!src.length) src = parsed || [];
   if (!plan) {
     var nT = src.length ? (src[0].nums || []).length : 0;
@@ -1279,10 +1334,19 @@ function rowsToModel(parsed, plan) {
       var vs = FIELDS.map(function (f) { return w.values[f.key]; });
       return vs.every(function (v) { return v != null && v === vs[0]; });
     });
+    var ocrName = (p.name || '').trim();
+    var listName = '';
+    var numVal = null;
+    if (plan.lead) { var firstC = rowSeq(p)[0]; if (firstC && firstC.v >= 1 && firstC.v <= 200) numVal = firstC.v; }
+    if (names && names.length) {
+      if (numVal && names[numVal - 1]) listName = names[numVal - 1];
+      else if (names[idx]) listName = names[idx];
+    }
+    var finalName = listName || ocrName || ('طالب ' + (idx + 1));
     return {
       id: p.id + '_' + idx,
-      name: (p.name || '').trim() || ('طالب ' + (idx + 1)),
-      nameMissing: !(p.name || '').trim(),
+      name: finalName,
+      nameMissing: !finalName || /^طالب\s/.test(finalName),
       weeks: weeks,
       review: !!sameAll && weeks.length > 0
     };
@@ -1424,7 +1488,8 @@ function findVLines(cv, y0, y1) {
 }
 async function ocrCell(cv, x0, y0, x1, y1, langs, psm, whitelist, targetH) {
   var pad = 3;
-  var c = cropBand(cv, Math.max(0, y0 + pad), y1 - pad, Math.max(0, x0 + pad), x1 - pad, targetH || 80);
+  var padX = Math.max(3, Math.round((x1 - x0) * 0.12));
+  var c = cropBand(cv, Math.max(0, y0 + pad), y1 - pad, Math.max(0, x0 + padX), x1 - padX, targetH || 80);
   return await ocrCanvas(langs, c, psm, whitelist);
 }
 function bestDigit(res) {
@@ -1459,7 +1524,7 @@ async function pdfCanvases(file, onProgress) {
   for (var p = 1; p <= pages; p++) {
     var page = await doc.getPage(p);
     var vp0 = page.getViewport({ scale: 1 });
-    var target = 2400;                                  // ≈ ٢٠٠ نقطة/بوصة لعرض A4
+    var target = 3300;                                  // ≈ ٢٠٠ نقطة/بوصة لعرض A4
     var sc = Math.min(4, Math.max(1, target / vp0.width));
     var vp = page.getViewport({ scale: sc });
     var cv = document.createElement('canvas');
@@ -1475,8 +1540,7 @@ async function pdfCanvases(file, onProgress) {
 async function handleFile(file) {
   if (!file) return;
   var pdf = isPdf(file);
-  if (pdf) { showError('قراءة ملفات PDF لسه مش جاهزة. ارفعي صورة الكشف دلوقتي (أو صوّريها بالكاميرا من جوه التطبيق).'); return; }
-  if (!/^image\//.test(file.type)) { showError('الملف المختار ليس صورة.'); return; }
+  if (!pdf && !/^image\//.test(file.type)) { showError('الملف المختار ليس صورة ولا PDF.'); return; }
   $('#err').hidden = true;
   $('#reading').hidden = false;
   $('#pct').textContent = '0%';
@@ -1529,7 +1593,14 @@ function applyParsed(parsedList, fromPdf) {
     showError('الصورة صغيرة جدًا لقراءة الكشف: كل صف حوالي ' + Math.round(bandSrc) + ' بكسل بس، والأرقام مش باينة. صوّري الورقة تاني بالكاميرا من جوه التطبيق، والورقة كاملة جوه الإطار.');
     return;
   }
-  var rows = rowsToModel(parsedRows, plan);
+  if (ncols >= 3 && !plan) {
+    state.rows = []; state.edited = {};
+    render();
+    showError('مقدرتش أحدد أعمدة الكشف (' + ncols + ' عمود). صوّري الورقة تاني من جوه التطبيق والورقة كاملة جوه الإطار، عشان الأرقام تتحط في مكانها الصح.');
+    return;
+  }
+  var savedNames = loadNames();
+  var rows = rowsToModel(parsedRows, plan, savedNames);
   if (!rows.length) {
     showError('تعذّرت قراءة الكشف. جرّبي صورة أوضح: تصوير مباشر من أعلى الورقة، إضاءة جيدة، والورقة كاملة داخل الإطار.');
     return;
@@ -1540,7 +1611,7 @@ function applyParsed(parsedList, fromPdf) {
     r.weeks.forEach(function (w) { FIELDS.forEach(function (f) { totalCells++; if (w.flag[f.key]) unread++; }); });
   });
   var unreadPct = totalCells ? unread / totalCells : 1;
-  if (totalCells && unreadPct > 0.5) {
+  if (totalCells && unreadPct > 0.5 && !(loadNames().length >= 3)) {
     state.rows = []; state.edited = {};
     render();
     showError('القراءة طلعت مش واضحة: ' + Math.round(unreadPct * 100) + '٪ من الخانات مش مقروءة، فمش هعرض جدول ناقص. صوّري الورقة تاني من جوه التطبيق بالكاميرا: الورقة كاملة جوه الإطار، إضاءة كويسة، والموبايل فوقها مباشرة.');
@@ -1578,6 +1649,28 @@ function loadImage(file) {
 
 /* ---------- الربط ---------- */
 function bind() {
+  /* قائمة الأسماء: تتخزن على الجهاز وتتطبّق على الجدول الحالي */
+  function namesInfo(n) { var el = $('#names-info'); if (el) el.textContent = n ? (n + ' اسم محفوظ') : 'مش محفوظة'; }
+  function applyNames() {
+    var names = loadNames();
+    if (!names.length) return;
+    state.rows.forEach(function (r, i) { if (names[i]) { r.name = names[i]; r.nameMissing = false; } });
+    render();
+  }
+  (function initNames() {
+    var names = loadNames();
+    var ta = $('#names-input');
+    if (ta) ta.value = names.join('\n');
+    namesInfo(names.length);
+  })();
+  $('#names-save').addEventListener('click', function () {
+    var ta = $('#names-input');
+    var lines = String(ta && ta.value || '').split('\n').map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) { return x.length > 0; });
+    try { localStorage.setItem(NAMES_KEY, JSON.stringify(lines)); } catch (e) {}
+    namesInfo(lines.length);
+    applyNames();
+    showNote(lines.length ? ('حفظت ' + lines.length + ' اسم. الأسماء دي هتظهر مكان أسماء الكشف.') : 'مسحت قائمة الأسماء.');
+  });
   $('#btn-pick').addEventListener('click', function () { $('#file-gallery').click(); });
   $('#btn-cam').addEventListener('click', function () { $('#file-camera').click(); });
   $('#file-gallery').addEventListener('change', function (e) {
