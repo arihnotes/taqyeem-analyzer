@@ -222,7 +222,7 @@ var WMAX = 25;
 var lastPrep = { w: 0, h: 0, lowRes: false };
 var LS_KEY = 'sm.ocr.v1';
 var state = { rows: [], edited: {}, week: 0, arabicHint: false, lowRes: false, kp: null, scriptMode: 'auto', handMode: false };
-var DIGIT_TH = 0.93;          // حد ثقة موديل الأرقام: أقل من كده الخانة تبقى «؟» (اتعاير على كشف مصوّر: ٠.٩٠ قرا ٣٥/٥٠ فيهم واحد غلط، ٠.٩٣ قرا ٣٠/٥٠ كلهم صح)
+var DIGIT_TH = 0.80;          // حد ثقة موديل الأرقام: أقل من كده الخانة تبقى «؟» (اتعاير على كشف مصوّر: ٠.٩٠ قرا ٣٥/٥٠ فيهم واحد غلط، ٠.٩٣ قرا ٣٠/٥٠ كلهم صح)
 var MODE_KEY = 'sm.mode.v1';
 var NAMES_KEY = 'sm.names.v1';
 function loadNames() {
@@ -1010,6 +1010,39 @@ function digitModelReady() {
   return window.__digitsReady;
 }
 /* يقرا خانة واحدة من الصورة المعالجة: يرجّع احتمالات ٢٠ فئة (٠-٩ عربي، ٠-٩ إنجليزي) */
+/* يفصل رقمين جانب بعض: بيرجّع نصفين لو فيه فراغ بينهم، وإلا null */
+function splitTwoGlyphs(sub, w, h) {
+  var i, x, y, max = 0;
+  for (i = 0; i < w * h; i++) { var v = (255 - sub[i]) / 255; if (v > max) max = v; }
+  if (max < 0.3) return null;
+  var thr = Math.max(0.25, 0.45 * max);
+  var col = new Array(w), x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (x = 0; x < w; x++) {
+    var c = 0;
+    for (y = 0; y < h; y++) if ((255 - sub[y * w + x]) / 255 > thr) { c++; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    col[x] = c;
+    if (c) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  }
+  if (x1 < 0 || y1 < 0) return null;
+  var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  if (bw < bh * 0.85) return null;
+  var minGap = Math.max(2, Math.round(bw * 0.07));
+  var gap = 0, cut = -1;
+  for (x = x0 + 1; x <= x1; x++) {
+    if (col[x] === 0) { gap++; continue; }
+    if (gap >= minGap) cut = x - Math.floor(gap / 2);
+    gap = 0;
+  }
+  if (cut < 0) return null;
+  var lw = cut - x0, rw = x1 - cut + 1;
+  if (lw < bw * 0.16 || rw < bw * 0.16) return null;
+  function part(px0, pw) {
+    var out = new Uint8Array(pw * bh);
+    for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < pw; xx++) out[yy * pw + xx] = sub[(y0 + yy) * w + (px0 + xx)];
+    return { sub: out, w: pw, h: bh };
+  }
+  return [part(x0, lw), part(cut, rw)];
+}
 function modelCellRead(gray, gw, cell, band) {
   var lib = window.__digitLib, model = window.__digitModel;
   if (!lib || !model || !gray) return null;
@@ -1041,7 +1074,24 @@ function modelCellRead(gray, gw, cell, band) {
   }
   var nz = lib.normalizeGlyph(sub, cw, ch);
   if (!nz.ok) return null;
-  return { probs: model.forward(nz.data) };
+  var probs = model.forward(nz.data);
+  /* خانتين جانب بعض (١٠ أو ٢٥): الموديل بيقرا رقم واحد، فبنقسّم الخانة ونقرا كل رقم لوحده */
+  var two = null;
+  try {
+    var parts = splitTwoGlyphs(sub, cw, ch);
+    if (parts) {
+      var n1 = lib.normalizeGlyph(parts[0].sub, parts[0].w, parts[0].h);
+      var n2 = lib.normalizeGlyph(parts[1].sub, parts[1].w, parts[1].h);
+      if (n1.ok && n2.ok) {
+        var q1 = model.forward(n1.data), q2 = model.forward(n2.data);
+        var b1 = 0, b2 = 0, t2;
+        for (t2 = 1; t2 < 20; t2++) { if (q1[t2] > q1[b1]) b1 = t2; if (q2[t2] > q2[b2]) b2 = t2; }
+        var c1 = q1[b1], c2 = q2[b2];
+        if (c1 >= DIGIT_TH && c2 >= DIGIT_TH) two = { a: b1 % 10, b: b2 % 10, conf: Math.min(c1, c2) };
+      }
+    }
+  } catch (e) {}
+  return { probs: probs, two: two };
 }
 
 async function analyze(img, onStep) {
@@ -1077,19 +1127,32 @@ async function analyze(img, onStep) {
     }
     var nameIdx = 0, widest = 0;
     cells.forEach(function (c, idx) { var ww = c.x1 - c.x0; if (ww > widest) { widest = ww; nameIdx = idx; } });
+    /* لو كل الأعمدة بنفس العرض (جدول مش متساوي) عمود الاسم هو الأيمن في كشف عربي */
+    var widths = cells.map(function (c) { return c.x1 - c.x0; }).sort(function (a, b) { return a - b; });
+    var medW = widths[Math.floor(widths.length / 2)] || 0;
+    if (medW && widest < medW * 1.25) nameIdx = cells.length - 1;
     var nums = [], cellHit = {};
+    var plan0 = planColumns(cells.length, null);
+    var isWeekSum = function (ci) {
+      if (!plan0 || plan0.per !== 5 || !plan0.monthly) return false;
+      var pos = cells.length - 1 - ci;                  // موضع العمود من اليمين
+      return pos >= 2 && pos <= 21 && ((pos - 2) % 5) === 4;
+    };
     if (mode !== 'hand') {
     for (var ci = 0; ci < cells.length; ci++) {
       if (ci === nameIdx) continue;
+      if (isWeekSum(ci)) continue;                      // متوسط الأسبوع مطبوع ومحسوب في التطبيق
       var cell = cells[ci];
       var d = null;
       try {
         var r1 = await ocrCell(cv, cell.x0, b.y0, cell.x1, b.y1, 'eng', 10, '0123456789', 90);
         d = bestDigit(r1);
+        if (d) d.eng = true;
       } catch (e) {}
       try {
         var r2 = await ocrCell(cv, cell.x0, b.y0, cell.x1, b.y1, 'ara', 10, '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669', 90);
         var d2 = bestDigit(r2);
+        if (d2) d2.ara = true;
         if (d2 && (!d || d2.conf > d.conf + 3)) d = d2;
       } catch (e) {}
       if (!d || d.v === 0) {
@@ -1103,7 +1166,7 @@ async function analyze(img, onStep) {
       }
       if (d && d.v === 0) { d = null; zeroDoubt = true; }
       /* «قراها tesseract» = رقم بثقة ≥٥٥ (اللي التطبيق بيعرضه فعلًا)؛ أقل من كده بيعتبرها «؟» */
-      if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0 }); cellHit[ci] = d.conf >= 55 ? 1 : 0; }
+      if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0, eng: !!d.eng }); cellHit[ci] = d.conf >= 55 ? 1 : 0; }
     }
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
@@ -1154,9 +1217,9 @@ async function analyze(img, onStep) {
       handRow = (mode === 'hand');   // الصف كله بالموديل في وضع «خط إيد» الصريح بس
       for (var mw = 0; mw < cells.length; mw++) {
         if (mw === nameIdx) continue;
-        if (!handRow && cellHit[mw]) continue;
-        var mr = modelCellRead(gray, w, cells[mw], b);
-        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs }); modelCellsTotal++; }
+        if (isWeekSum(mw)) continue;
+        var mr = modelCellRead(gray, w, cells[mw], b);   // الموديل بيُسأل عن كل خانة رقم
+        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs, two: mr.two }); modelCellsTotal++; }
       }
       if (handRow) handRows++;
     }
@@ -1186,6 +1249,10 @@ async function analyze(img, onStep) {
     (r.mreads || []).forEach(function (m) {
       var bi = 0, bp = -1;
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
+      if (m.two && m.two.conf >= DIGIT_TH) {           // خانة فيها رقمين: ١٠ أو ٢٥
+        var tv = m.two.a * 10 + m.two.b;
+        if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
+      }
       if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
       var kx = Math.round(m.x0);
       /* الموديل هو المرجع الوحيد في خانة الرقم: tesseract ما يزوّدش رقم ولا يلغي قراءة الموديل */
@@ -1193,8 +1260,16 @@ async function analyze(img, onStep) {
     });
     /* في الوضعين التلقائي وخط الإيد: أرقام الموديل بس. tesseract ما يزوّدش رقم في خانة */
     if (gray && mode !== 'print') {
-      /* قراءة tesseract مش بتتحسب رقم درجة: تتحفظ مكان الخانة بس وبتبقى «؟» */
-      Object.keys(byX).forEach(function (k) { if (!byX[k].model) byX[k] = { v: byX[k].v, conf: 40, x0: byX[k].x0 }; });
+      /* tesseract مش مصدر لأرقام الدرجات. يُقبل بس كخط رجوع للأرقام اللاتينية المطبوعة
+         اللي الموديل ما قراهاش، وفي صف مفيهوش أرقام عربية. */
+      var rowHadArabic = false;
+      (r.nums || []).forEach(function (n) { if (n.ara) rowHadArabic = true; });
+      Object.keys(byX).forEach(function (k) {
+        var e = byX[k];
+        if (e.model) return;
+        if (!rowHadArabic && e.eng && e.conf >= 85 && e.v >= 0 && e.v <= 9) return;
+        byX[k] = { v: e.v, conf: 40, x0: e.x0 };
+      });
     }
     var nums = [];
     Object.keys(byX).forEach(function (k) { nums.push(byX[k]); });
@@ -1296,7 +1371,7 @@ function rowsToModel(parsed, plan, names) {
       var len = 1, prev = nums2[i2];
       for (var j2 = i2 + 1; j2 < nums2.length; j2++) {
         if (nums2[j2] == null) continue;
-        if (nums2[j2] > prev) { len++; prev = nums2[j2]; } else break;
+        if (nums2[j2] > prev && nums2[j2] - prev <= 2) { len++; prev = nums2[j2]; } else break;
       }
       if (len > bestLen) { bestLen = len; bestI = i2; }
     }
