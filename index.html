@@ -1176,12 +1176,15 @@ function findBands(cv) {
   }
   var pg = pitchGrid(dark, h);
   if (bands.length <= 2) {
+    /* مفيش خطوط صفوف متلقطة: نستخدم الشبكة من الخطوة والأصل */
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
     if (pg && pg.length > bands.length) bands = pg;
-  } else if (pg && Math.abs(pg.length - bands.length) > 1) {
+  } else if (bands.length < 8 && pg && pg.length > bands.length) {
+    /* خطوط قليلة مش كفاية: الشبكة أدق */
     bands = pg;
   }
+  /* لو الخطوط المتلقطة كتير ومنتظمة، هي الأدق من الشبكة — الخط المطبوع حقيقة */
   if (!bands.length) {
     var n0 = 8, bh0 = Math.floor(h / n0);
     for (var q0 = 0; q0 < n0; q0++) bands.push({ y0: q0 * bh0 + 2, y1: (q0 + 1) * bh0 - 2 });
@@ -1413,7 +1416,8 @@ async function analyze(img, onStep) {
       var pos = cells.length - 1 - ci;                  // موضع العمود من اليمين
       return pos >= 2 && pos <= 21 && ((pos - 2) % 5) === 4;
     };
-    if (mode !== 'hand') {
+    /* لما موديل الأرقام شغّال، هو اللي بيقرا كل خانة. tesseract مش بيلمس الأرقام خالص. */
+    if (mode !== 'hand' && !libOk) {
     for (var ci = 0; ci < cells.length; ci++) {
       if (ci === nameIdx) continue;
       if (isWeekSum(ci)) continue;                      // متوسط الأسبوع مطبوع ومحسوب في التطبيق
@@ -1446,7 +1450,9 @@ async function analyze(img, onStep) {
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
     var arDigits = [];
-    if (mode !== 'hand') try {
+    /* مسح tesseract للصف كله بيتشغّل بس لما الموديل ما قراش ولا خانة في الصف.
+       الموديل هو المرجع في الأرقام، وtesseract مش بيعدّل قراءته. */
+    if (mode !== 'hand' && !libOk) try {
       var numRight = 0, numLeft = 1e9;
       for (var cj = 0; cj < cells.length; cj++) {
         if (cj === nameIdx) continue;
@@ -1562,6 +1568,24 @@ async function analyze(img, onStep) {
     r.colOf = colOf;
     delete r.mreads;
   });
+  /* خانة سابها الموديل فاضية في كشف لاتيني: قراءة tesseract لاتينية واحدة بثقة عالية بس */
+  if (sheetScript !== 'arabic') {
+    for (var rg = 0; rg < rows.length; rg++) {
+      var rgR = rows[rg];
+      if (!rgR.colOf) continue;
+      var csG = rgR.cells || [];
+      for (var cg = 0; cg < csG.length; cg++) {
+        if (cg === rgR.nameIdx || isWeekSum(cg)) continue;
+        if (rgR.colOf[cg]) continue;
+        var ccG = csG[cg];
+        try {
+          var rfG = await ocrCell(cv, ccG.x0, rgR.band.y0, ccG.x1, rgR.band.y1, 'eng', 10, '0123456789', 90);
+          var dfG = bestDigit(rfG);
+          if (dfG && dfG.conf >= 85 && dfG.v >= 0 && dfG.v <= 9) rgR.colOf[cg] = { v: dfG.v, conf: Math.round(dfG.conf) };
+        } catch (e4) {}
+      }
+    }
+  }
   rows = rows.filter(function (r) { return r.handRow || (r.nums && r.nums.length); });
   /* عنوان الكشف: أسماء الأسابيع وعمود المتوسط الشهري وعمود رقم الطالب */
   var hdr = { weeks: 0, monthly: false, numCol: false, text: '' };
@@ -1774,12 +1798,15 @@ function findBands(cv) {
   }
   var pg = pitchGrid(dark, h);
   if (bands.length <= 2) {
+    /* مفيش خطوط صفوف متلقطة: نستخدم الشبكة من الخطوة والأصل */
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
     if (pg && pg.length > bands.length) bands = pg;
-  } else if (pg && Math.abs(pg.length - bands.length) > 1) {
+  } else if (bands.length < 8 && pg && pg.length > bands.length) {
+    /* خطوط قليلة مش كفاية: الشبكة أدق */
     bands = pg;
   }
+  /* لو الخطوط المتلقطة كتير ومنتظمة، هي الأدق من الشبكة — الخط المطبوع حقيقة */
   if (!bands.length) {
     var n0 = 8, bh0 = Math.floor(h / n0);
     for (var q0 = 0; q0 < n0; q0++) bands.push({ y0: q0 * bh0 + 2, y1: (q0 + 1) * bh0 - 2 });
