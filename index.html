@@ -291,6 +291,7 @@ window.__digitsReady = (async function () {
 })();
 </script>
 
+<script src="engine.js"></script>
 <script>
 "use strict";
 var FIELDS = [
@@ -306,6 +307,63 @@ var state = { rows: [], edited: {}, week: 0, arabicHint: false, lowRes: false, k
 var DIGIT_TH = 0.80;
 /* الفورم معروف: صفوف متساوية البُعد. لو الخطوط ما اتلقطتش، نقدّر بُعد الصف من قمم الحبر
    ونركّب متتابعة حسابية، بدل ما نرجّع صف واحد أو ثمانية صفوف عشوائية. */
+/* شبكة الصفوف من خطوة واحدة وأصل واحد: ارتفاع الصف بالارتباط الذاتي */
+function pitchGrid(dark, h) {
+  var y, m = 0;
+  for (y = 0; y < h; y++) m += dark[y];
+  m /= h;
+  if (m <= 0.001) return null;
+  var p = new Float64Array(h);
+  for (y = 0; y < h; y++) p[y] = dark[y] - m;
+  var minLag = 6, maxLag = Math.min(Math.floor(h / 3), 200);
+  if (maxLag <= minLag + 4) return null;
+  var ac = new Float64Array(maxLag + 2), gmax = 0;
+  for (var lag = minLag; lag <= maxLag; lag++) {
+    var acc = 0;
+    for (y = 0; y + lag < h; y++) acc += p[y] * p[y + lag];
+    ac[lag] = acc / (h - lag);
+    if (ac[lag] > gmax) gmax = ac[lag];
+  }
+  if (gmax <= 0) return null;
+  var pitch = 0;
+  for (lag = minLag + 1; lag < maxLag; lag++) {
+    if (ac[lag] > ac[lag - 1] && ac[lag] >= ac[lag + 1] && ac[lag] >= 0.5 * gmax) { pitch = lag; break; }
+  }
+  if (!pitch || pitch < 8) return null;
+  var groups = [], run = [];
+  for (y = 0; y < h; y++) {
+    if (dark[y] > 0.55) run.push(y);
+    else if (run.length) { groups.push(run[Math.floor(run.length / 2)]); run = []; }
+  }
+  if (run.length) groups.push(run[Math.floor(run.length / 2)]);
+  var origin = -1, bottom = -1;
+  if (groups.length >= 4) {
+    var gaps = [];
+    for (var gi = 1; gi < groups.length; gi++) gaps.push(groups[gi] - groups[gi - 1]);
+    gaps.sort(function (a, b) { return a - b; });
+    var medGap = gaps[Math.floor(gaps.length / 2)];
+    if (medGap > 0 && Math.abs(medGap - pitch) > 0.35 * pitch) return null;
+    origin = groups[0]; bottom = groups[groups.length - 1];
+  } else {
+    var thr0 = 0;
+    for (y = 0; y < h; y++) if (dark[y] > thr0) thr0 = dark[y];
+    for (y = 0; y < h; y++) if (dark[y] > 0.6 * thr0) { origin = y; break; }
+    bottom = h - 1;
+  }
+  if (origin < 0) return null;
+  var span = bottom - origin;
+  if (span < pitch * 6) return null;
+  var n = Math.round(span / pitch);
+  if (n < 8 || n > 60) return null;
+  if (Math.abs(span / pitch - n) > 0.45) return null;
+  var out = [];
+  for (var k = 0; k < n; k++) {
+    var y0 = Math.round(origin + k * pitch) + 2;
+    var y1 = Math.round(origin + (k + 1) * pitch) - 2;
+    if (y1 - y0 > 6 && y1 < h) out.push({ y0: y0, y1: y1 });
+  }
+  return out.length >= 8 ? out : null;
+}
 function fitRowGrid(dark, h) {
   var y, sm = new Array(h);
   for (y = 0; y < h; y++) {
@@ -1116,9 +1174,13 @@ function findBands(cv) {
       if (y1 - y0 > 14) bands.push({ y0: y0, y1: y1 });
     }
   }
+  var pg = pitchGrid(dark, h);
   if (bands.length <= 2) {
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
+    if (pg && pg.length > bands.length) bands = pg;
+  } else if (pg && Math.abs(pg.length - bands.length) > 1) {
+    bands = pg;
   }
   if (!bands.length) {
     var n0 = 8, bh0 = Math.floor(h / n0);
@@ -1710,9 +1772,13 @@ function findBands(cv) {
       if (y1 - y0 > 14) bands.push({ y0: y0, y1: y1 });
     }
   }
+  var pg = pitchGrid(dark, h);
   if (bands.length <= 2) {
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
+    if (pg && pg.length > bands.length) bands = pg;
+  } else if (pg && Math.abs(pg.length - bands.length) > 1) {
+    bands = pg;
   }
   if (!bands.length) {
     var n0 = 8, bh0 = Math.floor(h / n0);
@@ -1870,7 +1936,7 @@ async function handleFile(file) {
       }
       var iw = img.naturalWidth || img.width || 0;
       /* التحسين مبني وجاهز لكنه مقفول: بيرجّع أرقام غلط على الصور الضعيفة، فمش بيشتغل لحد ما يظبط */
-      if (window.__useEnhance && window.TQEnhance && iw) {
+      if (window.__useEnhance !== false && window.TQEnhance && iw) {
         try {
           var enh = window.TQEnhance(img, function (q) { pct(Math.max(0.02, q * 0.3)); });
           if (enh && enh.canvas && enh.canvas.width >= iw) {
@@ -2435,298 +2501,6 @@ window.__readUrl = async function (url) {
 })();
 
 
-/* ===== TQEnhance: page detect -> warp -> deskew -> upscale -> normalise ===== */
-window.TQEnhance = function (img, onStep) {
-  var step = onStep || function () {};
-  var W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
-  if (!W0 || !H0) return null;
-  var info = { srcW: W0, srcH: H0, warped: false, angle: 0, scale: 1, outW: 0, outH: 0 };
-
-  /* ---------- 1. analysis copy ---------- */
-  var S = Math.min(1, 900 / Math.max(W0, H0));
-  var aw = Math.max(8, Math.round(W0 * S)), ah = Math.max(8, Math.round(H0 * S));
-  var ac = document.createElement('canvas'); ac.width = aw; ac.height = ah;
-  var actx = ac.getContext('2d'); actx.drawImage(img, 0, 0, aw, ah);
-  var ad = actx.getImageData(0, 0, aw, ah).data;
-  var g = new Uint8Array(aw * ah);
-  var hist = new Uint32Array(256), i, p;
-  for (i = 0, p = 0; i < ad.length; i += 4, p++) {
-    var v = (0.299 * ad[i] + 0.587 * ad[i + 1] + 0.114 * ad[i + 2]) | 0;
-    g[p] = v; hist[v]++;
-  }
-  step(0.08);
-
-  /* Otsu threshold */
-  var total = aw * ah, sum = 0;
-  for (i = 0; i < 256; i++) sum += i * hist[i];
-  var sumB = 0, wB = 0, best = 0, thr = 128;
-  for (i = 0; i < 256; i++) {
-    wB += hist[i]; if (!wB) continue;
-    var wF = total - wB; if (!wF) break;
-    sumB += i * hist[i];
-    var mB = sumB / wB, mF = (sum - sumB) / wF;
-    var between = wB * wF * (mB - mF) * (mB - mF);
-    if (between > best) { best = between; thr = i; }
-  }
-  /* paper is the brightest large region: blend Otsu with the bright tail so a bright desk is excluded */
-  var cdf = 0, p50 = 0, p95 = 0, i2;
-  for (i2 = 0; i2 < 256; i2++) {
-    cdf += hist[i2];
-    if (!p50 && cdf >= total * 0.5) p50 = i2;
-    if (!p95 && cdf >= total * 0.95) { p95 = i2; break; }
-  }
-  var thrPaper = p50 + 0.55 * Math.max(0, p95 - p50);
-  thr = Math.min(250, Math.max(thr + 8, thrPaper));
-
-  /* ---------- 1b. page band by bright profiles ---------- */
-  var thrLow = p50 + 0.18 * Math.max(0, p95 - p50);
-  var rowCnt = new Int32Array(ah), colCnt = new Int32Array(aw);
-  for (var y0i = 0; y0i < ah; y0i++) {
-    for (var x0i = 0; x0i < aw; x0i++) {
-      if (g[y0i * aw + x0i] >= thrLow) { rowCnt[y0i]++; colCnt[x0i]++; }
-    }
-  }
-  var maxRow = 0, maxCol = 0;
-  for (y0i = 0; y0i < ah; y0i++) if (rowCnt[y0i] > maxRow) maxRow = rowCnt[y0i];
-  for (x0i = 0; x0i < aw; x0i++) if (colCnt[x0i] > maxCol) maxCol = colCnt[x0i];
-  var ry0 = -1, ry1 = -1, cx0 = -1, cx1 = -1;
-  for (y0i = 0; y0i < ah; y0i++) { if (rowCnt[y0i] > 0.55 * maxRow) { if (ry0 < 0) ry0 = y0i; ry1 = y0i; } }
-  for (x0i = 0; x0i < aw; x0i++) { if (colCnt[x0i] > 0.55 * maxCol) { if (cx0 < 0) cx0 = x0i; cx1 = x0i; } }
-  info.band = [ry0, ry1, cx0, cx1];
-  if (ry0 < 0 || cx0 < 0) { ry0 = 0; ry1 = ah - 1; cx0 = 0; cx1 = aw - 1; }
-  info.paperFrac = ((ry1 - ry0) * (cx1 - cx0)) / (aw * ah);
-
-  /* ---------- 2. paper edges by projections ---------- */
-  var minX = new Int32Array(ah).fill(-1), maxX = new Int32Array(ah).fill(-1);
-  var minY = new Int32Array(aw).fill(-1), maxY = new Int32Array(aw).fill(-1);
-  for (var y = ry0; y <= ry1; y++) {
-    for (var x = cx0; x <= cx1; x++) {
-      if (g[y * aw + x] >= thrLow) {
-        if (minX[y] < 0) minX[y] = x;
-        maxX[y] = x;
-        if (minY[x] < 0) minY[x] = y;
-        maxY[x] = y;
-      }
-    }
-  }
-  function fit(pts) { /* least squares y = m*x + b over [[x,y],...] */
-    var n = pts.length; if (n < 8) return null;
-    var sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for (var k = 0; k < n; k++) { var px = pts[k][0], py = pts[k][1]; sx += px; sy += py; sxx += px * px; sxy += px * py; }
-    var den = n * sxx - sx * sx; if (!den) return null;
-    var m = (n * sxy - sx * sy) / den, b = (sy - m * sx) / n;
-    return { m: m, b: b };
-  }
-  var leftP = [], rightP = [], topP = [], botP = [];
-  var bandH = ry1 - ry0 + 1, bandW = cx1 - cx0 + 1;
-  var minRun = bandW * 0.5, minRunY = bandH * 0.5;
-  for (y = ry0; y <= ry1; y++) {
-    if (minX[y] < 0 || (maxX[y] - minX[y]) < minRun) continue;
-    leftP.push([minX[y], y]); rightP.push([maxX[y], y]);
-  }
-  for (x = cx0; x <= cx1; x++) {
-    if (minY[x] < 0 || (maxY[x] - minY[x]) < minRunY) continue;
-    topP.push([x, minY[x]]); botP.push([x, maxY[x]]);
-  }
-  var L = fit(leftP), R = fit(rightP), T = fit(topP), B = fit(botP);
-  info.edges = !!(L && R && T && B);
-
-  var quad = null;
-  if (L && R && T && B) {
-    /* left/right: x = m*y+b  -> use as x(y); top/bottom: y = m*x+b */
-    function ix(LR, TB) { /* intersect x = a*y + c with y = m*x + b */
-      var a = LR.m, c = LR.b, m = TB.m, b = TB.b;
-      var y = (m * c + b) / (1 - m * a);
-      var x = a * y + c;
-      return [x / S, y / S];
-    }
-    var tl = ix(L, T), tr = ix(R, T), br = ix(R, B), bl = ix(L, B);
-    function inb(q) { return q[0] > -W0 * 0.05 && q[0] < W0 * 1.05 && q[1] > -H0 * 0.05 && q[1] < H0 * 1.05; }
-    function area(q) { var s2 = 0; for (var k = 0; k < 4; k++) { var a1 = q[k], a2 = q[(k + 1) % 4]; s2 += a1[0] * a2[1] - a2[0] * a1[1]; } return Math.abs(s2) / 2; }
-    info.quadTry = [tl, tr, br, bl]; info.quadArea = area([tl, tr, br, bl]) / (W0 * H0);
-    info.inb = [inb(tl), inb(tr), inb(br), inb(bl)];
-    if (inb(tl) && inb(tr) && inb(br) && inb(bl) && area([tl, tr, br, bl]) > 0.22 * W0 * H0) quad = [tl, tr, br, bl];
-  }
-  step(0.22);
-
-  /* ---------- 3. perspective warp ---------- */
-  var src = document.createElement('canvas'); src.width = W0; src.height = H0;
-  var sctx = src.getContext('2d'); sctx.drawImage(img, 0, 0);
-  var srcData = sctx.getImageData(0, 0, W0, H0).data;
-
-  var outW = W0, outH = H0, dstData = srcData;
-  if (quad) {
-    var p0 = quad[0], p1 = quad[1], p2 = quad[2], p3 = quad[3];
-    function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
-    outW = Math.round(Math.max(dist(p0, p1), dist(p3, p2)));
-    outH = Math.round(Math.max(dist(p0, p3), dist(p1, p2)));
-    if (outW > 40 && outH > 40) {
-      /* Heckbert unit-square -> quad */
-      var dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], sx = p0[0] - p1[0] + p2[0] - p3[0];
-      var dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], sy = p0[1] - p1[1] + p2[1] - p3[1];
-      var A, Bc, C, D, E, F, G = 0, H = 0;
-      if (Math.abs(sx) < 1e-6 && Math.abs(sy) < 1e-6) {
-        A = p1[0] - p0[0]; Bc = p3[0] - p0[0]; C = p0[0];
-        D = p1[1] - p0[1]; E = p3[1] - p0[1]; F = p0[1];
-      } else {
-        var den = dx1 * dy2 - dx2 * dy1;
-        if (!den) { den = 1e-6; }
-        G = (sx * dy2 - dx2 * sy) / den;
-        H = (dx1 * sy - sx * dy1) / den;
-        A = p1[0] - p0[0] + G * p1[0]; Bc = p3[0] - p0[0] + H * p3[0]; C = p0[0];
-        D = p1[1] - p0[1] + G * p1[1]; E = p3[1] - p0[1] + H * p3[1]; F = p0[1];
-      }
-      var dst = new Uint8ClampedArray(outW * outH * 4);
-      for (var oy = 0; oy < outH; oy++) {
-        var vv = (oy + 0.5) / outH;
-        for (var ox = 0; ox < outW; ox++) {
-          var uu = (ox + 0.5) / outW;
-          var dd = G * uu + H * vv + 1;
-          var sxp = (A * uu + Bc * vv + C) / dd, syp = (D * uu + E * vv + F) / dd;
-          var di = (oy * outW + ox) * 4;
-          if (sxp < 0 || syp < 0 || sxp >= W0 - 1 || syp >= H0 - 1) { dst[di] = 255; dst[di + 1] = 255; dst[di + 2] = 255; dst[di + 3] = 255; continue; }
-          var x0 = sxp | 0, y0 = syp | 0, fx = sxp - x0, fy = syp - y0;
-          var i00 = (y0 * W0 + x0) * 4, i10 = i00 + 4, i01 = i00 + W0 * 4, i11 = i01 + 4;
-          for (var c = 0; c < 3; c++) {
-            var t1 = srcData[i00 + c] * (1 - fx) + srcData[i10 + c] * fx;
-            var t2 = srcData[i01 + c] * (1 - fx) + srcData[i11 + c] * fx;
-            dst[di + c] = t1 * (1 - fy) + t2 * fy;
-          }
-          dst[di + 3] = 255;
-        }
-      }
-      dstData = dst; info.warped = true;
-    }
-  }
-  step(0.45);
-
-  /* ---------- 3b. orientation: put the form's long axis horizontal ---------- */
-  try {
-    var oc = document.createElement('canvas'); oc.width = outW; oc.height = outH;
-    oc.getContext('2d').putImageData(new ImageData(dstData, outW, outH), 0, 0);
-    var os = Math.min(1, 600 / Math.max(outW, outH));
-    var ow = Math.max(8, Math.round(outW * os)), oh = Math.max(8, Math.round(outH * os));
-    var oc2 = document.createElement('canvas'); oc2.width = ow; oc2.height = oh;
-    var ocx = oc2.getContext('2d'); ocx.drawImage(oc, 0, 0, ow, oh);
-    var od = ocx.getImageData(0, 0, ow, oh).data;
-    var og = new Uint8Array(ow * oh);
-    for (i = 0, p = 0; i < od.length; i += 4, p++) og[p] = (0.299 * od[i] + 0.587 * od[i + 1] + 0.114 * od[i + 2]) | 0;
-    var rowP = new Float64Array(oh), colP = new Float64Array(ow);
-    for (y = 0; y < oh; y++) for (x = 0; x < ow; x++) {
-      var inkv = 255 - og[y * ow + x];
-      rowP[y] += inkv; colP[x] += inkv;
-    }
-    function varr(a) { var m = 0, k; for (k = 0; k < a.length; k++) m += a[k]; m /= a.length; var v = 0; for (k = 0; k < a.length; k++) { var dd2 = a[k] - m; v += dd2 * dd2; } return v / a.length; }
-    var vh = varr(rowP), vv = varr(colP);
-    var needRot = (vv > vh * 1.35) || (outH > outW * 1.12);
-    if (needRot) {
-      var tcan = document.createElement('canvas'); tcan.width = outH; tcan.height = outW;
-      var tctx = tcan.getContext('2d');
-      tctx.translate(outH / 2, outW / 2); tctx.rotate(Math.PI / 2);
-      tctx.drawImage(oc, -outW / 2, -outH / 2);
-      var tdata = tctx.getImageData(0, 0, outH, outW).data;
-      dstData = tdata;
-      var tmpW = outW; outW = outH; outH = tmpW;
-      info.rotated90 = true;
-    }
-    info.aspect = outW / Math.max(1, outH);
-  } catch (e) { info.rotated90 = false; }
-  step(0.5);
-
-  /* ---------- 4. deskew by ink row profile ---------- */
-  var bestAng = 0;
-  try {
-    var wc = document.createElement('canvas'); wc.width = outW; wc.height = outH;
-    wc.getContext('2d').putImageData(new ImageData(dstData, outW, outH), 0, 0);
-    var ss = Math.min(1, 700 / Math.max(outW, outH));
-    var sw = Math.max(8, Math.round(outW * ss)), sh = Math.max(8, Math.round(outH * ss));
-    var sc = document.createElement('canvas'); sc.width = sw; sc.height = sh;
-    var scc = sc.getContext('2d'); scc.drawImage(wc, 0, 0, sw, sh);
-    var sd = scc.getImageData(0, 0, sw, sh).data;
-    var sg = new Uint8Array(sw * sh);
-    for (i = 0, p = 0; i < sd.length; i += 4, p++) sg[p] = (0.299 * sd[i] + 0.587 * sd[i + 1] + 0.114 * sd[i + 2]) | 0;
-    var bestScore = -1;
-    for (var ang = -3; ang <= 3.001; ang += 0.5) {
-      var rad = ang * Math.PI / 180, tn = Math.tan(rad);
-      var prof = new Float64Array(sh);
-      for (y = 0; y < sh; y++) {
-        var acc = 0;
-        for (x = 0; x < sw; x++) {
-          var yy = Math.round(y + (x - sw / 2) * tn);
-          if (yy < 0 || yy >= sh) continue;
-          acc += (255 - sg[yy * sw + x]);
-        }
-        prof[y] = acc;
-      }
-      var mean = 0; for (y = 0; y < sh; y++) mean += prof[y]; mean /= sh;
-      var varr = 0; for (y = 0; y < sh; y++) { var d2 = prof[y] - mean; varr += d2 * d2; }
-      if (varr > bestScore) { bestScore = varr; bestAng = ang; }
-    }
-  } catch (e) { bestAng = 0; }
-  info.angle = bestAng;
-  step(0.62);
-
-  /* ---------- 5. rotate residual skew + upscale + normalise ---------- */
-  var base = document.createElement('canvas'); base.width = outW; base.height = outH;
-  base.getContext('2d').putImageData(new ImageData(dstData, outW, outH), 0, 0);
-  var rot = base;
-  if (Math.abs(bestAng) > 0.2) {
-    var rad2 = -bestAng * Math.PI / 180;
-    var rw = outW, rh = outH;
-    rot = document.createElement('canvas'); rot.width = rw; rot.height = rh;
-    var rctx = rot.getContext('2d');
-    rctx.fillStyle = '#fff'; rctx.fillRect(0, 0, rw, rh);
-    rctx.translate(rw / 2, rh / 2); rctx.rotate(rad2);
-    rctx.imageSmoothingQuality = 'high';
-    rctx.drawImage(base, -rw / 2, -rh / 2);
-  }
-
-  var target = 2400;
-  var scale = Math.min(4, Math.max(1, target / Math.max(1, outW)));
-  var fw = Math.round(outW * scale), fh = Math.round(outH * scale);
-  var fin = document.createElement('canvas'); fin.width = fw; fin.height = fh;
-  var fctx = fin.getContext('2d');
-  fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
-  fctx.drawImage(rot, 0, 0, fw, fh);
-  info.scale = scale; info.outW = fw; info.outH = fh;
-  step(0.78);
-
-  /* illumination normalisation: divide by a wide box blur */
-  if (!window.__enhNorm) { info.normalised = false; return { canvas: fin, info: info }; }
-  try {
-    var id = fctx.getImageData(0, 0, fw, fh);
-    var px = id.data;
-    var r = Math.max(6, Math.round(fw / 40));
-    var ii = new Float64Array((fw + 1) * (fh + 1));
-    for (y = 0; y < fh; y++) {
-      var rowSum = 0;
-      for (x = 0; x < fw; x++) {
-        var q = (y * fw + x) * 4;
-        rowSum += (px[q] * 0.299 + px[q + 1] * 0.587 + px[q + 2] * 0.114);
-        ii[(y + 1) * (fw + 1) + (x + 1)] = ii[y * (fw + 1) + (x + 1)] + rowSum;
-      }
-    }
-    for (y = 0; y < fh; y++) {
-      var y0 = Math.max(0, y - r), y1 = Math.min(fh - 1, y + r);
-      for (x = 0; x < fw; x++) {
-        var x0 = Math.max(0, x - r), x1 = Math.min(fw - 1, x + r);
-        var s = ii[(y1 + 1) * (fw + 1) + (x1 + 1)] - ii[y0 * (fw + 1) + (x1 + 1)] - ii[(y1 + 1) * (fw + 1) + x0] + ii[y0 * (fw + 1) + x0];
-        var bgv = s / ((x1 - x0 + 1) * (y1 - y0 + 1));
-        if (bgv < 1) bgv = 1;
-        var q2 = (y * fw + x) * 4;
-        for (var c2 = 0; c2 < 3; c2++) {
-          var val = 128 + (px[q2 + c2] - bgv) * 1.7;
-          px[q2 + c2] = val < 0 ? 0 : (val > 255 ? 255 : val);
-        }
-      }
-    }
-    fctx.putImageData(id, 0, 0);
-    info.normalised = true;
-  } catch (e) { info.normalised = false; }
-  step(0.9);
-  return { canvas: fin, info: info };
-};
-
 </script>
 
 <button id="tl-fab" type="button" title="أدوات" aria-label="أدوات">&#8942;</button>
@@ -2739,4 +2513,4 @@ window.TQEnhance = function (img, onStep) {
 </div>
 
 </body>
-                   </html>
+  </html>
