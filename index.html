@@ -163,8 +163,9 @@ var FIELDS = [
   { key: 'behavior', label: 'سلوك',   max: 5  }
 ];
 var WMAX = 25;
+var lastPrep = { w: 0, h: 0, lowRes: false };
 var LS_KEY = 'sm.ocr.v1';
-var state = { rows: [], edited: {}, week: 0, showAvg: false, arabicHint: false, kp: null };
+var state = { rows: [], edited: {}, week: 0, showAvg: false, arabicHint: false, lowRes: false, kp: null };
 
 function $(s, r) { return (r || document).querySelector(s); }
 function esc(s) {
@@ -286,6 +287,7 @@ function renderReview() {
   if (state.tplHint) msgs.push('بعض الأرقام قُرئت بمطابقة الشكل — راجعيها.');
   if (state.zeroHint) msgs.push('بعض الخانات كان شكلها غير واضح فتُركت «؟» بدل تخمين الرقم.');
   if (state.arabicHint) msgs.push('الكشف فيه أرقام عربية (٠١٢٣) والتطبيق لم يقرأها بدقة — يلزم مراجعة الأرقام.');
+  if (state.lowRes) msgs.push('دقة الصورة منخفضة، وقد لا تُقرأ الأرقام. ارفعي صورة أوضح أو صوّري الورقة بالكاميرا.');
   if (msgs.length) { el.hidden = false; el.innerHTML = '⚠️ ' + msgs.join(' '); }
   else el.hidden = true;
 }
@@ -516,6 +518,7 @@ function preprocess(img) {
   var cw = box.x1 - box.x0, ch = box.y1 - box.y0;
   var sc = Math.min(1, maxDim / Math.max(cw, ch));
   if (sc < 1) { cw = Math.round(cw * sc); ch = Math.round(ch * sc); }
+  lastPrep = { w: cw, h: ch, lowRes: cw < 1000 };
   var cv = document.createElement('canvas');
   cv.width = cw; cv.height = ch;
   var ctx = cv.getContext('2d');
@@ -825,7 +828,7 @@ async function analyze(img, onStep) {
         var d = normalizeDigits(t);
         if (d && d.length <= 2) arDigits.push({ v: parseInt(d, 10), conf: Math.round(rowRes.confidence || 0) });
       });
-      if (arDigits.length >= 2 && nums.length === 0) arabicSeen = true;
+      if (arDigits.length >= 2 && nums.length === 0 && cells.length >= 5 && Math.round(rowRes.confidence || 0) >= 55) arabicSeen = true;
     } catch (e) {}
     var numericCells = cells.length - 1;
     if (nums.length < numericCells && arDigits.length >= numericCells) {
@@ -1077,6 +1080,7 @@ async function handleFile(file) {
     state.arabicHint = !!(parsed && parsed.arabicSeen);
     state.tplHint = !!(parsed && parsed.tplUsed);
     state.zeroHint = !!(parsed && parsed.zeroDoubt);
+    state.lowRes = !!(lastPrep && lastPrep.lowRes);
     $('#reading').hidden = true;
     $('#btn-pick').disabled = false;
     render();
