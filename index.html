@@ -174,7 +174,7 @@ td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script type="module">
 /* قارئ الأرقام بالشبكة العصبية: أوزان محفوظة مع التطبيق، تتخزن على الجهاز، مفيش سيرفر ولا مفتاح */
-const W_FILE = './digits-weights-fp16.json', W_CACHE = 'sm-digits-v1';
+const W_FILE = './3-digits-weights-fp16.json', W_CACHE = 'sm-digits-v1';
 async function loadWeights() {
   try {
     if (self.caches) { const c = await caches.open(W_CACHE); const hit = await c.match(W_FILE); if (hit) return await hit.json(); }
@@ -189,7 +189,7 @@ async function loadWeights() {
 }
 window.__digitsReady = (async function () {
   try {
-    const lib = await import('./digits-integration.js');
+    const lib = await import('./4-digits-integration.js');
     const model = lib.DigitModel.fromJSON(await loadWeights());
     window.__digitLib = lib; window.__digitModel = model;
     return true;
