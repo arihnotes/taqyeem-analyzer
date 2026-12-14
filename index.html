@@ -1526,7 +1526,7 @@ function applyParsed(parsedList, fromPdf) {
   if (bandSrc && bandSrc < 10) {
     state.rows = []; state.edited = {};
     render();
-    showError('الصورة صغيرة جدًا لقراءة الكشف: كل صف حوالي ' + Math.round(bandSrc) + ' بكسل بس، والأرقام مش باينة. ارفعي ملف PDF للكشف أو صورته الأصلية، أو صوّري الورقة بالكاميرا من فوقها مباشرة.');
+    showError('الصورة صغيرة جدًا لقراءة الكشف: كل صف حوالي ' + Math.round(bandSrc) + ' بكسل بس، والأرقام مش باينة. صوّري الورقة تاني بالكاميرا من جوه التطبيق، والورقة كاملة جوه الإطار.');
     return;
   }
   var rows = rowsToModel(parsedRows, plan);
@@ -1543,7 +1543,7 @@ function applyParsed(parsedList, fromPdf) {
   if (totalCells && unreadPct > 0.5) {
     state.rows = []; state.edited = {};
     render();
-    showError('القراءة طلعت مش واضحة: ' + Math.round(unreadPct * 100) + '٪ من الخانات مش مقروءة، فمش هعرض جدول ناقص. ارفعي صورة أوضح (الورقة كاملة، إضاءة كويسة، تصوير من فوقها مباشرة) أو ملف PDF للكشف، وهقراها تاني.');
+    showError('القراءة طلعت مش واضحة: ' + Math.round(unreadPct * 100) + '٪ من الخانات مش مقروءة، فمش هعرض جدول ناقص. صوّري الورقة تاني من جوه التطبيق بالكاميرا: الورقة كاملة جوه الإطار، إضاءة كويسة، والموبايل فوقها مباشرة.');
     return;
   }
   if (rows.length === 1 && (ncols >= 6 || bandSrc === 0)) {
