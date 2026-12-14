@@ -88,6 +88,10 @@ td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
 .tchip{border:1px solid var(--warn-line);background:var(--warn-bg);color:#7a4318;border-radius:10px;
   padding:7px 9px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.3}
 .tchip:active{background:#fbe3cc}
+.seg{display:flex;gap:4px;margin:10px 0 0;padding:4px;background:#eef2f0;border:1px solid var(--line);border-radius:14px}
+.seg button{flex:1 1 0;border:0;background:transparent;font:inherit;font-size:14px;font-weight:700;color:var(--ink-soft);padding:9px 6px;border-radius:11px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--primary-strong);box-shadow:0 1px 4px rgba(20,32,30,.14)}
+.seg button:active{transform:scale(.98)}
 </style>
 </head>
 <body>
@@ -107,6 +111,11 @@ td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
   <label class="sr"><input id="file-gallery" type="file" accept="image/*,image/heic,image/heif"></label>
   <label class="sr"><input id="file-camera" type="file" accept="image/*" capture="environment"></label>
 
+  <div class="seg" id="seg-mode" role="group" aria-label="نوع الأرقام في الكشف">
+    <button type="button" data-mode="auto" class="on">تلقائي</button>
+    <button type="button" data-mode="print">أرقام مطبوعة</button>
+    <button type="button" data-mode="hand">خط إيد</button>
+  </div>
   <button id="btn-show-avg" class="up" type="button" hidden style="margin-top:10px">إظهار المتوسطات</button>
   <div id="review" class="note" hidden style="background:#fdecec;border-color:#f3c2c2;color:#8f2b2b"></div>
 
@@ -163,6 +172,31 @@ td.v bdi{unicode-bidi:isolate;direction:ltr;unicode-bidi:isolate}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+<script type="module">
+/* قارئ الأرقام بالشبكة العصبية: أوزان محفوظة مع التطبيق، تتخزن على الجهاز، مفيش سيرفر ولا مفتاح */
+const W_FILE = './digits-weights-fp16.json', W_CACHE = 'sm-digits-v1';
+async function loadWeights() {
+  try {
+    if (self.caches) { const c = await caches.open(W_CACHE); const hit = await c.match(W_FILE); if (hit) return await hit.json(); }
+    const res = await fetch(W_FILE, { cache: 'force-cache' });
+    if (!res.ok) throw new Error('weights ' + res.status);
+    if (self.caches) { try { const c = await caches.open(W_CACHE); await c.put(W_FILE, res.clone()); } catch (e) {} }
+    return await res.json();
+  } catch (e) {
+    const res = await fetch(W_FILE);
+    return await res.json();
+  }
+}
+window.__digitsReady = (async function () {
+  try {
+    const lib = await import('./digits-integration.js');
+    const model = lib.DigitModel.fromJSON(await loadWeights());
+    window.__digitLib = lib; window.__digitModel = model;
+    return true;
+  } catch (e) { console.warn('digits model unavailable:', e); return false; }
+})();
+</script>
+
 <script>
 "use strict";
 var FIELDS = [
@@ -174,7 +208,9 @@ var FIELDS = [
 var WMAX = 25;
 var lastPrep = { w: 0, h: 0, lowRes: false };
 var LS_KEY = 'sm.ocr.v1';
-var state = { rows: [], edited: {}, week: 0, showAvg: false, arabicHint: false, lowRes: false, kp: null };
+var state = { rows: [], edited: {}, week: 0, showAvg: false, arabicHint: false, lowRes: false, kp: null, scriptMode: 'auto', handMode: false };
+var DIGIT_TH = 0.93;          // حد ثقة موديل الأرقام: أقل من كده الخانة تبقى «؟» (اتعاير على كشف مصوّر: ٠.٩٠ قرا ٣٥/٥٠ فيهم واحد غلط، ٠.٩٣ قرا ٣٠/٥٠ كلهم صح)
+var MODE_KEY = 'sm.mode.v1';
 
 function $(s, r) { return (r || document).querySelector(s); }
 function esc(s) {
@@ -296,6 +332,7 @@ function renderReview() {
   if (state.tplHint) msgs.push('بعض الأرقام قُرئت بمطابقة الشكل — راجعيها.');
   if (state.zeroHint) msgs.push('بعض الخانات كان شكلها غير واضح فتُركت «؟» بدل تخمين الرقم.');
   if (state.arabicHint) msgs.push('الكشف فيه أرقام عربية (٠١٢٣) والتطبيق لم يقرأها بدقة — يلزم مراجعة الأرقام.');
+  if (state.handMode && flaggedCount > 0) msgs.push('الأرقام بخط الإيد قُرئت على جهازك — الخانة اللي عليها «؟» مش متأكد منها، اكتبيها بالنقر عليها.');
   if (state.lowRes && flaggedCount > 0) msgs.push('دقة الصورة منخفضة، وقد لا تُقرأ بعض الأرقام. ارفعي صورة أوضح أو صوّري الورقة بالكاميرا.');
   if (msgs.length) { el.hidden = false; el.innerHTML = '⚠️ ' + msgs.join(' '); }
   else el.hidden = true;
@@ -938,9 +975,53 @@ function bestDigit(res) {
 }
 
 /* تحليل الصورة: صفوف الجدول ← أرقام كل صف + الاسم */
+/* ---------- قارئ الأرقام على الجهاز (موديل ٢٨×٢٨) ---------- */
+function digitModelReady() {
+  if (!window.__digitsReady) return Promise.resolve(false);
+  return window.__digitsReady;
+}
+/* يقرا خانة واحدة من الصورة المعالجة: يرجّع احتمالات ٢٠ فئة (٠-٩ عربي، ٠-٩ إنجليزي) */
+function modelCellRead(gray, gw, cell, band) {
+  var lib = window.__digitLib, model = window.__digitModel;
+  if (!lib || !model || !gray) return null;
+  var gh = Math.round(gray.length / gw);
+  /* هامش داخلي يمنع دخول خط الجدول في الخانة (خطوط الصورة المعالجة أسمك من الأصل) */
+  var pad = Math.max(4, Math.round(Math.min(cell.x1 - cell.x0, band.y1 - band.y0) * 0.08));
+  var x0 = Math.max(0, Math.ceil(cell.x0) + pad), x1 = Math.min(gw, Math.floor(cell.x1) - pad);
+  var y0 = Math.max(0, Math.ceil(band.y0) + pad), y1 = Math.min(gh, Math.floor(band.y1) - pad);
+  var cw = x1 - x0, ch = y1 - y0;
+  if (cw < 8 || ch < 8) return null;
+  var sub = new Uint8Array(cw * ch);
+  for (var y = 0; y < ch; y++) {
+    var off = (y0 + y) * gw + x0;
+    for (var x = 0; x < cw; x++) sub[y * cw + x] = gray[off + x];
+  }
+  /* لو فضل أثر لخط الجدول: نشيل الصفوف/الأعمدة اللي كلها حبر */
+  var rowInk = function (yy) { var c = 0; for (var x2 = 0; x2 < cw; x2++) if (sub[yy * cw + x2] < 128) c++; return c / cw; };
+  var colInk = function (xx) { var c = 0; for (var y2 = 0; y2 < ch; y2++) if (sub[y2 * cw + xx] < 128) c++; return c / ch; };
+  var a = 0, b = ch - 1, p2 = 0, q = cw - 1;
+  while (a < b && rowInk(a) > 0.8) a++;
+  while (b > a && rowInk(b) > 0.8) b--;
+  while (p2 < q && colInk(p2) > 0.8) p2++;
+  while (q > p2 && colInk(q) > 0.8) q--;
+  var nw = q - p2 + 1, nh = b - a + 1;
+  if (nw > 8 && nh > 8 && (nw < cw || nh < ch)) {
+    var s2 = new Uint8Array(nw * nh);
+    for (var y3 = 0; y3 < nh; y3++) for (var x3 = 0; x3 < nw; x3++) s2[y3 * nw + x3] = sub[(a + y3) * cw + (p2 + x3)];
+    sub = s2; cw = nw; ch = nh;
+  }
+  var nz = lib.normalizeGlyph(sub, cw, ch);
+  if (!nz.ok) return null;
+  return { probs: model.forward(nz.data) };
+}
+
 async function analyze(img, onStep) {
   var cv = preprocess(img);
   var bands = findBands(cv);
+  var mode = state.scriptMode || 'auto';
+  var libOk = await digitModelReady();
+  var gray = libOk ? _grayOf(cv) : null;
+  var modelCellsTotal = 0, handRows = 0;
   var w = cv.width;
   var rows = [];
   var arabicSeen = false;
@@ -961,7 +1042,8 @@ async function analyze(img, onStep) {
     }
     var nameIdx = 0, widest = 0;
     cells.forEach(function (c, idx) { var ww = c.x1 - c.x0; if (ww > widest) { widest = ww; nameIdx = idx; } });
-    var nums = [];
+    var nums = [], cellHit = {};
+    if (mode !== 'hand') {
     for (var ci = 0; ci < cells.length; ci++) {
       if (ci === nameIdx) continue;
       var cell = cells[ci];
@@ -985,11 +1067,12 @@ async function analyze(img, onStep) {
         else if (d && d.v === 0) { d = null; zeroDoubt = true; }
       }
       if (d && d.v === 0) { d = null; zeroDoubt = true; }
-      if (d) nums.push({ v: d.v, conf: d.conf, x0: cell.x0 });
+      if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0 }); cellHit[ci] = 1; }
+    }
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
     var arDigits = [];
-    try {
+    if (mode !== 'hand') try {
       var numRight = 0, numLeft = 1e9;
       for (var cj = 0; cj < cells.length; cj++) {
         if (cj === nameIdx) continue;
@@ -1005,7 +1088,9 @@ async function analyze(img, onStep) {
       if (arDigits.length >= 2 && nums.length === 0 && cells.length >= 5 && Math.round(rowRes.confidence || 0) >= 55) arabicSeen = true;
     } catch (e) {}
     var numericCells = cells.length - 1;
+    var arabicFullRow = false;
     if (nums.length < numericCells && arDigits.length >= numericCells) {
+      arabicFullRow = true;
       nums = arDigits.slice(0, numericCells).map(function (d, ix) { return { v: d.v, conf: Math.min(d.conf, 72), x0: ix }; });
     } else if (nums.length && arDigits.length === nums.length) {
       nums = nums.map(function (n, ix) {
@@ -1021,11 +1106,61 @@ async function analyze(img, onStep) {
       var nr = await ocrCell(cv, nc.x0, b.y0, nc.x1, b.y1, 'ara', 6, '', 110);
       name = arabicName(nr.words) || String(nr.text || '').replace(/[^\u0621-\u064A\s]/g, '').trim();
     } catch (e) {}
+    /* موديل الأرقام: يكمّل الخانات اللي tesseract ما قراهاش، ويقرا الصف كله لو باين إنه بخط الإيد */
+    var mreads = [], handRow = false;
+    if (gray && !arabicFullRow) {
+      var numCount = 0, miss = 0;
+      for (var mv = 0; mv < cells.length; mv++) {
+        if (mv === nameIdx) continue;
+        numCount++;
+        if (!cellHit[mv]) miss++;
+      }
+      handRow = (mode === 'hand') || (mode === 'auto' && numCount > 0 && miss * 2 >= numCount);
+      for (var mw = 0; mw < cells.length; mw++) {
+        if (mw === nameIdx) continue;
+        if (!handRow && cellHit[mw]) continue;
+        var mr = modelCellRead(gray, w, cells[mw], b);
+        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs }); modelCellsTotal++; }
+      }
+      if (handRow) handRows++;
+    }
     report();
-    if (!nums.length) continue;
-    rows.push({ id: 'r' + i, name: name, nums: nums, band: b });
+    if (!nums.length && !mreads.length && !handRow) continue;
+    rows.push({ id: 'r' + i, name: name, nums: nums, band: b, mreads: mreads, handRow: handRow });
   }
-  return { rows: rows, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt };
+  /* نظام الأرقام من قراءات الموديل نفسها (عربي ٠-٩ أو إنجليزي 0-9) */
+  var sheetScript = 'arabic', massAr = 0, massEn = 0;
+  if (modelCellsTotal) {
+    rows.forEach(function (r) {
+      (r.mreads || []).forEach(function (m) {
+        for (var i = 0; i < 10; i++) massAr += m.probs[i];
+        for (var j = 10; j < 20; j++) massEn += m.probs[j];
+      });
+    });
+    if (massAr > massEn * 1.3) sheetScript = 'arabic';
+    else if (massEn > massAr * 1.3) sheetScript = 'ascii';
+    else sheetScript = arabicSeen ? 'arabic' : (massEn >= massAr ? 'ascii' : 'arabic');
+  }
+  rows.forEach(function (r) {
+    var base = sheetScript === 'arabic' ? 0 : 10, byX = {};
+    (r.nums || []).forEach(function (n) {
+      /* في صف بخط الإيد: أرقام tesseract مش موثوقة، ناخد منها الواثق جدًا بس (≥٨٥) */
+      if (!r.handRow || n.conf >= 85) byX[Math.round(n.x0)] = n;
+    });
+    (r.mreads || []).forEach(function (m) {
+      var bi = 0, bp = -1;
+      for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
+      if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
+      byX[Math.round(m.x0)] = { v: bi, conf: Math.round(bp * 100), x0: m.x0 };
+    });
+    var nums = [];
+    Object.keys(byX).forEach(function (k) { nums.push(byX[k]); });
+    nums.sort(function (a, bb) { return a.x0 - bb.x0; });
+    r.nums = nums;
+    delete r.mreads;
+  });
+  rows = rows.filter(function (r) { return r.handRow || (r.nums && r.nums.length); });
+  return { rows: rows, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
 }
 
 function rowsToModel(parsed) {
@@ -1251,14 +1386,15 @@ async function handleFile(file) {
     state.edited = {};
     state.week = 0;
     state.showAvg = false;
-    state.arabicHint = !!(parsed && parsed.arabicSeen);
+    state.arabicHint = !!(parsed && parsed.arabicSeen) && !(parsed && parsed.modelCells);
+    state.handMode = state.scriptMode === 'hand' || !!((parsed && parsed.handRows) && parsed.handRows * 2 >= rows.length);
     state.tplHint = !!(parsed && parsed.tplUsed);
     state.zeroHint = !!(parsed && parsed.zeroDoubt);
     state.lowRes = !!(lastPrep && lastPrep.lowRes);
     $('#reading').hidden = true;
     $('#btn-pick').disabled = false;
     render();
-    showError('اتقرأ ' + rows.length + ' صف. اضغطي «إظهار المتوسطات»، والخانات التي عليها «؟» تحتاج إلى مراجعة.');
+    showError('اتقرأ ' + rows.length + ' صف' + (state.handMode ? ' — الأرقام بخط الإيد اتقرت على جهازك' : '') + '. اضغطي «إظهار المتوسطات»، والخانات التي عليها «؟» تحتاج إلى مراجعة.');
     setTimeout(function () { $('#err').hidden = true; }, 6000);
   } catch (e) {
     console.error(e);
@@ -1326,6 +1462,23 @@ function bind() {
     var r = e && e.reason;
     showError('حدث خطأ: ' + ((r && r.message) || r || 'غير معروف'));
   });
+  /* مفتاح نوع الأرقام: تلقائي / مطبوع / خط إيد */
+  function setMode(m) {
+    state.scriptMode = m;
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
+    var btns = document.querySelectorAll('#seg-mode button');
+    for (var bi = 0; bi < btns.length; bi++) btns[bi].classList.toggle('on', btns[bi].getAttribute('data-mode') === m);
+  }
+  var segEl = $('#seg-mode');
+  if (segEl) {
+    segEl.addEventListener('click', function (e) {
+      var sb = e.target.closest('button[data-mode]');
+      if (sb) setMode(sb.getAttribute('data-mode'));
+    });
+    var savedMode = null;
+    try { savedMode = localStorage.getItem(MODE_KEY); } catch (e) {}
+    setMode(savedMode === 'print' || savedMode === 'hand' ? savedMode : 'auto');
+  }
   try {
     var raw = localStorage.getItem(LS_KEY);
     if (raw) {
