@@ -1019,7 +1019,7 @@ async function analyze(img, onStep) {
   var cv = preprocess(img);
   var bands = findBands(cv);
   var mode = state.scriptMode || 'auto';
-  var libOk = await digitModelReady();
+  var libOk = (mode !== 'print') && await digitModelReady();
   var gray = libOk ? _grayOf(cv) : null;
   var modelCellsTotal = 0, handRows = 0;
   var w = cv.width;
@@ -1067,7 +1067,8 @@ async function analyze(img, onStep) {
         else if (d && d.v === 0) { d = null; zeroDoubt = true; }
       }
       if (d && d.v === 0) { d = null; zeroDoubt = true; }
-      if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0 }); cellHit[ci] = 1; }
+      /* «قراها tesseract» = رقم بثقة ≥٥٥ (اللي التطبيق بيعرضه فعلًا)؛ أقل من كده بيعتبرها «؟» */
+      if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0 }); cellHit[ci] = d.conf >= 55 ? 1 : 0; }
     }
     }
     nums.sort(function (a, bb) { return a.x0 - bb.x0; });
@@ -1115,7 +1116,7 @@ async function analyze(img, onStep) {
         numCount++;
         if (!cellHit[mv]) miss++;
       }
-      handRow = (mode === 'hand') || (mode === 'auto' && numCount > 0 && miss * 2 >= numCount);
+      handRow = (mode === 'hand');   // الصف كله بالموديل في وضع «خط إيد» الصريح بس
       for (var mw = 0; mw < cells.length; mw++) {
         if (mw === nameIdx) continue;
         if (!handRow && cellHit[mw]) continue;
@@ -1151,7 +1152,9 @@ async function analyze(img, onStep) {
       var bi = 0, bp = -1;
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
       if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
-      byX[Math.round(m.x0)] = { v: bi, conf: Math.round(bp * 100), x0: m.x0 };
+      var kx = Math.round(m.x0);
+      if (byX[kx] && byX[kx].conf >= 55 && !r.handRow) return;   // tesseract قراها بثقة؟ الموديل مش بيغيّرها
+      byX[kx] = { v: bi, conf: Math.round(bp * 100), x0: m.x0 };
     });
     var nums = [];
     Object.keys(byX).forEach(function (k) { nums.push(byX[k]); });
