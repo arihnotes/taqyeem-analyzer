@@ -847,30 +847,20 @@ window.TQEnhance = function (img, onStep) {
     }
     (function () {
       if (!monthSpan || !weekSpans.length) return;
-      var cur = readCount(monthSpan);
-      var alt = null, altBest = cur;
-      weekSpans.forEach(function (g) { var c = readCount(g); if (c > altBest) { altBest = c; alt = g; } });
-      if (alt) {
+      /* القاعدة: مجموعة الشهر تتحدد من الهندسة الأول، والبيانات ما تحركهاش غير لو
+         المجموعة اللي اختارتها الهندسة فاضية تمامًا وطرف واحد بس فيه قيم.
+         لو الاتنين فيهم قيم، الهندسة هي المرجع. ولو مفيش دليل قاطع، الشهر «؟». */
+      if (readCount(monthSpan) > 0) return;
+      var ends = [weekSpans[0], weekSpans[weekSpans.length - 1]];
+      var withVals = ends.filter(function (g) { return g !== monthSpan && readCount(g) > 0; });
+      if (withVals.length === 1) {
+        var alt = withVals[0];
         weekSpans = weekSpans.filter(function (g) { return g !== alt; });
         weekSpans.push(monthSpan);
         monthSpan = alt;
         inf.monthMoved = true;
-        return;
-      }
-      if (cur > 0) {
-        var e1 = sumErr(monthSpan, weekSpans);
-        var other = null, e2 = 1e9;
-        weekSpans.forEach(function (g) {
-          var rest = weekSpans.filter(function (x) { return x !== g; });
-          var e = sumErr(g, rest.concat([monthSpan]));
-          if (e >= 0 && e < e2) { e2 = e; other = g; }
-        });
-        if (other && e1 >= 0 && e2 < e1 * 0.6) {
-          weekSpans = weekSpans.filter(function (g) { return g !== other; });
-          weekSpans.push(monthSpan);
-          monthSpan = other;
-          inf.monthMoved = true;
-        }
+      } else {
+        inf.monthUncertain = true;
       }
     })();
     return src.map(function (p, idx) {
@@ -881,7 +871,7 @@ window.TQEnhance = function (img, onStep) {
         weeks.push({ values: r.values, flag: r.flag });
       });
       var month = null;
-      if (monthSpan) { var mr = readGroup(monthSpan, p); month = { values: mr.values, flag: mr.flag, avg: mr.extra }; }
+      if (monthSpan && !inf.monthUncertain) { var mr = readGroup(monthSpan, p); month = { values: mr.values, flag: mr.flag, avg: mr.extra }; }
       var sameAll = weeks.every(function (w) {
         var vs = FIELDS.map(function (f) { return w.values[f.key]; });
         return vs.every(function (v) { return v != null && v === vs[0]; });
