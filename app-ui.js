@@ -337,23 +337,10 @@ function bind() {
     var r = e && e.reason;
     showError('حدث خطأ: ' + ((r && r.message) || r || 'غير معروف'));
   });
-  /* مفتاح نوع الأرقام: تلقائي / مطبوع / خط إيد */
-  function setMode(m) {
-    state.scriptMode = m;
-    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
-    var btns = document.querySelectorAll('#seg-mode button');
-    for (var bi = 0; bi < btns.length; bi++) btns[bi].classList.toggle('on', btns[bi].getAttribute('data-mode') === m);
-  }
-  var segEl = $('#seg-mode');
-  if (segEl) {
-    segEl.addEventListener('click', function (e) {
-      var sb = e.target.closest('button[data-mode]');
-      if (sb) setMode(sb.getAttribute('data-mode'));
-    });
-    var savedMode = null;
-    try { savedMode = localStorage.getItem(MODE_KEY); } catch (e) {}
-    setMode(savedMode === 'print' || savedMode === 'hand' ? savedMode : 'auto');
-  }
+  /* مفيش مفتاح نوع أرقام في الشاشة: القارئ بيقرر بنفسه (موديل الأرقام أول، وtesseract بديل).
+     فضل وضع محفوظ من نسخة قديمة؟ بنتجاهله. */
+  state.scriptMode = 'auto';
+  try { localStorage.removeItem(MODE_KEY); } catch (e) {}
   try {
     var raw = localStorage.getItem(LS_KEY);
     if (raw) {
@@ -682,7 +669,7 @@ window.__readUrl = async function (url) {
   function openAbout() {
     panel('عن التطبيق', '<p class="tl-hint" style="margin-top:0;font-size:13px;line-height:2">' +
       'تطبيق «مساعد المعلم» لقراءة كشف الدرجات الورقي وحساب المتوسطات الأسبوعية والشهرية تلقائيًا.<br>' +
-      'صاحبة التطبيق ومصممته: <b>Mervat Samir Dahy</b><br>' +
+      'التطبيق من عمل وصاحبة الفكرة: <b>Mervat Samir Dahy</b><br>' +
       'الخانة اللي عليها «؟» معناها إن الرقم مش واضح، ومش بتدخل في أي متوسط لحد ما تراجعيه.' +
       '</p>');
   }
