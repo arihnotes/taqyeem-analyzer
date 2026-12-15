@@ -22,6 +22,22 @@ async function pdfCanvases(file, onProgress) {
   }
   return out;
 }
+
+/* الجدول مش مؤكد؟ بنقولها بصراحة بدل ما نعرض شبكة متخمنة */
+function structureOk(pr) {
+  if (!pr) return false;
+  var plan = pr.plan || null;
+  var ncols = pr.ncols || 0;
+  var nrows = (pr.rows || []).length;
+  if (ncols < 12 || ncols > 40) return false;
+  if (nrows < 6 || nrows > 80) return false;
+  if (!plan) return false;
+  var total = (plan.lead || 0) + (plan.monthly || 0) + (plan.per || 0) * (plan.weeks || 0) + 1;
+  if (total !== ncols) return false;
+  if ((plan.weeks || 0) < 2) return false;
+  return true;
+}
+
 async function handleFile(file) {
   if (!file) return;
   var pdf = isPdf(file);
@@ -65,6 +81,15 @@ async function handleFile(file) {
         } catch (e3) { console.warn('enhance failed', e3); }
       }
       parsedList.push(await analyze(img, pct));
+    }
+    var badOne = null;
+    for (var pi2 = 0; pi2 < parsedList.length; pi2++) { if (!structureOk(parsedList[pi2])) { badOne = parsedList[pi2]; break; } }
+    if (badOne) {
+      $('#reading').hidden = true;
+      $('#btn-cam-primary').disabled = false;
+      window.__lastRefuse = { ncols: badOne.ncols || 0, rows: (badOne.rows || []).length, plan: badOne.plan || null };
+      showError('مش قادر أحدد حدود الجدول في الصورة دي، فمش هعرض أرقام مش متأكد منها. صوّري الورقة كاملة وجوا الإطار، مسطحة، والضوء متساوي، وجرّبي تاني — أو استخدمي صورة مسح ضوئي لو متاحة.');
+      return;
     }
     applyParsed(parsedList, pdf);
   } catch (e) {
