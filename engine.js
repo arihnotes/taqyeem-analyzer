@@ -1043,7 +1043,36 @@ window.TQEnhance = function (img, onStep) {
   function apply() {
     installHooks();
     try { window.__tqRebuildPlan = rebuildPlan; } catch (e) {}
-    try { window.__tqCvEnsure = cvLoad; window.__tqCvEnhance = cvWarp; } catch (e) {}
+    /* تسوية الإضاءة: الصورة ÷ نسخة مموّهة بشدة = الظل يختفي والخطوط تفضل.
+       بتتجرّب بس لما محاولة OpenCV العادية ترفض، فمش بتغيّر أي صورة بتتقرا دلوقتي. */
+    function cvFlat(img) {
+      try {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (!w || !h) return null;
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        var g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+        var s2 = 200;
+        var sb = document.createElement('canvas');
+        sb.width = Math.max(1, Math.round(w / s2)); sb.height = Math.max(1, Math.round(h / s2));
+        var sg = sb.getContext('2d'); sg.imageSmoothingEnabled = true;
+        sg.drawImage(img, 0, 0, sb.width, sb.height);
+        var b = document.createElement('canvas'); b.width = w; b.height = h;
+        var bg = b.getContext('2d'); bg.imageSmoothingEnabled = true;
+        bg.drawImage(sb, 0, 0, w, h);
+        var id = g.getImageData(0, 0, w, h), bd = bg.getImageData(0, 0, w, h);
+        var d = id.data, e = bd.data, i, f, lum;
+        for (i = 0; i < d.length; i += 4) {
+          lum = (e[i] + e[i + 1] + e[i + 2]) / 3 + 1;
+          f = 200 / lum;
+          d[i] = Math.min(255, d[i] * f);
+          d[i + 1] = Math.min(255, d[i + 1] * f);
+          d[i + 2] = Math.min(255, d[i + 2] * f);
+        }
+        g.putImageData(id, 0, 0);
+        return c;
+      } catch (e2) { return null; }
+    }
+    try { window.__tqCvEnsure = cvLoad; window.__tqCvEnhance = cvWarp; window.__tqFlat = cvFlat; } catch (e) {}
     try { window.planColumns = planColumns; window.rowsToModel = rowsToModel; window.__taqyeemInfer = true; } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
