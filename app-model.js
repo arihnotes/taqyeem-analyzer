@@ -1,4 +1,6 @@
-"use strict";function digitsFromWords(words) {
+"use strict";
+var ZERO_PROB = 0.90;   /* عتبة قبول الصفر كدرجة حقيقية (أعلى من DIGIT_TH) */
+function digitsFromWords(words) {
   var out = [];
   (words || []).forEach(function (w) {
     var d = normalizeDigits(w.text);
@@ -115,6 +117,47 @@ function splitTwoGlyphs(sub, w, h) {
   }
   return [part(x0, lw), part(cut, rw)];
 }
+/* إحصاءات بقعة الحبر داخل الخانة: بتميّز الصفر الحقيقي عن نقطة عابرة أو أثر خط */
+function blobStats(sub, w, h) {
+  var ink = 0, x0 = w, x1 = -1, y0 = h, y1 = -1, thr = 160;
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      if (sub[y * w + x] < thr) { ink++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+  }
+  if (ink < 1 || x1 < 0) return { ink: 0, w: w, h: h, bw: 0, bh: 0, fill: 0, edge: true, ok: false };
+  var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  return { ok: true, ink: ink, w: w, h: h, bw: bw, bh: bh, fill: ink / (bw * bh),
+           edge: (x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2) };
+}
+/* الصفر المقروء بثقة يُقبل كدرجة حقيقية بس لو شكل الحبر يحتمل إنه صفر:
+   مش نقطة عابرة صغيرة، مش مربع مصمت، مش أثر خط لازق في حدود الخانة.
+   غير كده يفضل «؟» — مفيش تخمين. */
+function zeroPlausible(b) {
+  if (!b || !b.ok || !b.ink) return false;
+  if (b.ink < 6) return false;
+  if (b.bh < Math.max(5, 0.045 * b.h)) return false;
+  if (b.bw < Math.max(4, 0.03 * b.w)) return false;
+  if (b.fill > 0.92) return false;
+  if (b.bw > 0.75 * b.w) return false;
+  var ar = b.bh / b.bw;
+  if (ar < 0.45 || ar > 2.2) return false;
+  if (b.edge) return false;
+  return true;
+}
+/* نفس القياس لكن من الـ canvas مباشرة (لخط tesseract اللي مش بيمر على الموديل) */
+function cellInkBlob(cv, x0, y0, x1, y1) {
+  var w = cv.width, h = cv.height;
+  var pad = Math.max(4, Math.round(Math.min(x1 - x0, y1 - y0) * 0.08));
+  var a = Math.max(0, Math.ceil(x0) + pad), b2 = Math.min(w, Math.floor(x1) - pad);
+  var c2 = Math.max(0, Math.ceil(y0) + pad), d2 = Math.min(h, Math.floor(y1) - pad);
+  var cw = b2 - a, ch = d2 - c2;
+  if (cw < 8 || ch < 8) return null;
+  var im = cv.getContext('2d').getImageData(a, c2, cw, ch).data;
+  var sub = new Uint8Array(cw * ch);
+  for (var i = 0, j = 0; i < im.length; i += 4, j++) sub[j] = (im[i] * 0.299 + im[i + 1] * 0.587 + im[i + 2] * 0.114) | 0;
+  return blobStats(sub, cw, ch);
+}
 function modelCellRead(gray, gw, cell, band) {
   var lib = window.__digitLib, model = window.__digitModel;
   if (!lib || !model || !gray) return null;
@@ -163,7 +206,7 @@ function modelCellRead(gray, gw, cell, band) {
       }
     }
   } catch (e) {}
-  return { probs: probs, two: two };
+  return { probs: probs, two: two, blob: blobStats(sub, cw, ch) };
 }
 
 async function analyze(img, onStep) {
@@ -193,7 +236,9 @@ async function analyze(img, onStep) {
     }
   }
   var mode = state.scriptMode || 'auto';
-  var libOk = (mode !== 'print') && await digitModelReady();
+  /* وضع «أرقام مطبوعة» بيقرأ بموديل الأرقام زي التلقائي: الموديل بيقرا المطبوع أدق بكتير من tesseract.
+     لو الموديل مش متاح (أول تشغيل أو الملفات مش محفوظة) بيرجع لـ tesseract زي الأول. */
+  var libOk = await digitModelReady();
   var gray = libOk ? _grayOf(cv) : null;
   var modelCellsTotal = 0, handRows = 0;
   var w = cv.width;
@@ -249,10 +294,17 @@ async function analyze(img, onStep) {
           mt = matchDigit(cellCv);
         } catch (e) {}
         if (mt && mt.v !== 0) { d = { v: mt.v, conf: 70 }; tplUsed = true; }
-        else if (d && d.v === 0) { d = null; zeroDoubt = true; }
+        else if (d && d.v === 0) {
+          /* صفر من tesseract: بنقبله لو الثقة عالية والحبر شكله صفر محتمل */
+          var zb = null;
+          try { zb = cellInkBlob(cv, cell.x0, b.y0, cell.x1, b.y1); } catch (e) {}
+          if (d.conf >= 85 && zeroPlausible(zb)) d = { v: 0, conf: Math.round(d.conf), eng: !!d.eng };
+          else { d = null; zeroDoubt = true; }
+        }
       }
-      if (d && d.v === 0) { d = null; zeroDoubt = true; }
-      /* «قراها tesseract» = رقم بثقة ≥٥٥ (اللي التطبيق بيعرضه فعلًا)؛ أقل من كده بيعتبرها «؟» */
+      /* خط tesseract مفيش موديل بيصدّقه: بنقبل قراءته بثقة عالية بس (≥٨٥)، وإلا «؟».
+         من غير البوابة دي رقم بثقة ٢٥٪ كان بيتحسب درجة في وضع «أرقام مطبوعة». */
+      if (d && d.conf < 85) { d = null; }
       if (d) { nums.push({ v: d.v, conf: d.conf, x0: cell.x0, eng: !!d.eng }); cellHit[ci] = d.conf >= 55 ? 1 : 0; }
     }
     }
@@ -310,7 +362,7 @@ async function analyze(img, onStep) {
         if (mw === nameIdx) continue;
         if (isWeekSum(mw)) continue;
         var mr = modelCellRead(gray, w, cells[mw], b);   // الموديل بيُسأل عن كل خانة رقم
-        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs, two: mr.two }); modelCellsTotal++; }
+        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs, two: mr.two, blob: mr.blob }); modelCellsTotal++; }
       }
       if (handRow) handRows++;
     }
@@ -346,11 +398,13 @@ async function analyze(img, onStep) {
       }
       if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
       var kx = Math.round(m.x0);
+      /* الصفر: بيتقبل كدرجة حقيقية بثقة أعلى + شكل حبر محتمل، وإلا يفضل «؟» */
+      if (bi === 0 && !(bp >= ZERO_PROB && zeroPlausible(m.blob))) { zeroDoubt = true; return; }
       /* الموديل هو المرجع الوحيد في خانة الرقم: tesseract ما يزوّدش رقم ولا يلغي قراءة الموديل */
       byX[kx] = { v: bi, conf: Math.round(bp * 100), x0: m.x0, model: true };
     });
     /* في الوضعين التلقائي وخط الإيد: أرقام الموديل بس. tesseract ما يزوّدش رقم في خانة */
-    if (gray && mode !== 'print') {
+    if (gray) {
       /* tesseract مش مصدر لأرقام الدرجات. يُقبل بس كخط رجوع للأرقام اللاتينية المطبوعة
          اللي الموديل ما قراهاش، وفي صف مفيهوش أرقام عربية. */
       var rowHadArabic = false;
@@ -740,4 +794,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-}
+              }
