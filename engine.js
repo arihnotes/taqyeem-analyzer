@@ -218,9 +218,9 @@ window.TQEnhance = function (img, onStep) {
     if (pq && pq.quad) { quad = pq.quad; info.quadSource = 'detected'; info.quadMeta = pq.meta; }
   }
   if (!quad) {
-    var ins = 0.03;
-    quad = [[W0 * ins, H0 * ins], [W0 * (1 - ins), H0 * ins], [W0 * (1 - ins), H0 * (1 - ins)], [W0 * ins, H0 * (1 - ins)]];
-    info.quadSource = 'inset';
+    /* مفيش حدود اتلقطت: منقصّش الصورة من نفسنا. القص بالهامش كان بيقطع
+       خط الإطار الخارجي للجدول على الورق اللي هامشه صغير. */
+    info.quadSource = 'none';
   }
   if (!info.quadSource) info.quadSource = 'linefit';
   step(0.22);
@@ -426,128 +426,415 @@ window.TQEnhance = function (img, onStep) {
 
 
 
-/* ===== رقعة ===== */
-(function(){
-  var planPatched = function planColumns(ncols, hdr) {
-  var num = (ncols && ncols >= 3) ? ncols - 1 : 0;      // بدون عمود الاسم
-  var hW = (hdr && hdr.weeks) || 0, hM = !!(hdr && hdr.monthly), hN = !!(hdr && hdr.numCol);
-  var cands = [];
-  function add(per, lead, monthly, base, mSize) {
-    if (!num) return;
-    var mN = monthly ? (mSize || 4) : 0;
-    var rest = num - lead - mN;
-    if (rest <= 0 || rest % per) return;
-    var wk = rest / per;
-    if (wk < 1 || wk > 8) return;
-    var sc = base;
-    if (hW >= 2) sc += (wk === hW ? 10 : -10);
-    if (hM) sc += (monthly ? 7 : -7);
-    if (hN) sc += (lead ? 6 : -6);
-    cands.push({ per: per, lead: lead, monthly: mN, weeks: wk, score: sc });
-  }
-  /* مجموعة المتوسط الشهري في ورقها خمس خانات زي مجموعة الأسبوع (صفي، منزلي، تقييم، سلوك، متوسط الأسبوع) */
-  add(5, 1, 1, 14, 5); add(5, 0, 1, 12, 5);
-  add(5, 1, 1, 8); add(5, 0, 1, 7); add(5, 0, 0, 6); add(5, 1, 0, 4);
-  add(4, 1, 1, 4); add(4, 0, 1, 3); add(4, 0, 0, 5); add(4, 1, 0, 2);
-  if (!cands.length) return null;
-  cands.sort(function (a, b) { return b.score - a.score; });
-  return cands[0];
-}
-/* قيم الصف مرتّبة يمين ← يسار على أعمدة الجدول نفسها، عشان خانة مش مقروءة ما تزحلقش الباقي */;
-  var rowsPatched = function rowsToModel(parsed, plan, names) {
-  var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
-  var hs2 = src.map(function (p) { return (p.band ? (p.band.y1 - p.band.y0) : 0); }).filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; });
-  var medH = hs2.length ? hs2[Math.floor(hs2.length / 2)] : 0;
-  var cut = 0, usedRun = false;
-  if (plan && plan.lead) {
-    var nums2 = src.map(function (p) {
-      var c0 = rowSeq(p)[0];
-      return (c0 && c0.v >= 1 && c0.v <= 400) ? c0.v : null;
-    });
-    var bestI = -1, bestLen = 0;
-    for (var i2 = 0; i2 < nums2.length; i2++) {
-      if (nums2[i2] == null) continue;
-      var len = 1, prev = nums2[i2];
-      for (var j2 = i2 + 1; j2 < nums2.length; j2++) {
-        if (nums2[j2] == null) continue;
-        if (nums2[j2] > prev && nums2[j2] - prev <= 2) { len++; prev = nums2[j2]; } else break;
+/* ===== رقعة: شكل الكشف بيتقري من الورقة نفسها بدل خطط ثابتة ===== */
+(function () {
+  var GEO = { cv: null, y0: 0, y1: 0, vx: null, bands: null };
+
+  /* الدوال دي بتتعرف في ملفات بتتحمّل بعد engine.js، فالتركيب لازم يتأجل */
+  function installHooks() {
+    try {
+      if (!window.__tqHookV && typeof window.findVLines === 'function') {
+        var origV = window.findVLines;
+        window.__tqHookV = true;
+        window.findVLines = function (cv, y0, y1) {
+          var vx = origV.apply(null, arguments);
+          try {
+            /* بس المسح اللي على جسم الجدول كله، مش المسح الاحتياطي لشريط واحد */
+            if (cv && (y1 - y0) > cv.height * 0.5) {
+              GEO.cv = cv; GEO.y0 = y0; GEO.y1 = y1; GEO.vx = (vx || []).slice();
+            }
+          } catch (e) {}
+          return vx;
+        };
       }
-      if (len > bestLen) { bestLen = len; bestI = i2; }
+      if (!window.__tqHookB && typeof window.findBands === 'function') {
+        var origB = window.findBands;
+        window.__tqHookB = true;
+        window.findBands = function (cv) {
+          var b = origB.apply(null, arguments);
+          try { GEO.bands = b; } catch (e) {}
+          return b;
+        };
+      }
+    } catch (e) {}
+  }
+  installHooks();
+  setTimeout(installHooks, 0);
+  setTimeout(installHooks, 60);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installHooks);
+  setTimeout(installHooks, 600);
+
+  function med(a) {
+    var b = a.slice().sort(function (x, y) { return x - y; });
+    return b.length ? b[Math.floor(b.length / 2)] : 0;
+  }
+
+  /* نسبة الحبر في كل عمود على ارتفاع جسم الجدول: بتدي سمك كل خط */
+  function colDark(cv, y0, y1) {
+    var w = cv.width, h = cv.height;
+    var ya = Math.max(0, Math.round(y0)), yb = Math.min(h, Math.round(y1));
+    var hh = yb - ya;
+    var out = new Float32Array(w);
+    if (hh <= 0) return out;
+    var d = cv.getContext('2d').getImageData(0, ya, w, hh).data;
+    var step = Math.max(1, Math.round(hh / 400)), rows = 0;
+    for (var y = 0; y < hh; y += step) {
+      var base = y * w * 4;
+      for (var x = 0; x < w; x++) {
+        var i = base + x * 4;
+        if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 128) out[x] += 1;
+      }
+      rows++;
     }
-    /* الرقم بيثبت الترتيب بس. لو أول الصفوف رقمها ما اتقراش، ده مش معناه إن الجدول يبدأ هناك */
-    /* القطع صح بس لو الصف اللي قبله مش تلميذ — يعني الترقيم يبدأ بـ ١
-       عند الصف اللي هنقطعه. لو ١ نفسه ما اتقراش، منقطعش حد */
-    if (bestLen >= 3 && bestI > 0 && bestI <= 2 && nums2[bestI] === 1) { cut = bestI; usedRun = true; }
+    if (rows) for (var x2 = 0; x2 < w; x2++) out[x2] /= rows;
+    return out;
   }
-  if (!usedRun) {
-    while (cut < src.length && cut < 2) {
-      var p0 = src[cut];
-      var bh = p0.band ? (p0.band.y1 - p0.band.y0) : 0;
-      if ((medH && bh > medH * 1.25) || isHeaderName(p0)) cut++; else break;
+
+  function thickAt(dark, x) {
+    var c0 = Math.round(x), best = 0;
+    for (var s = -3; s <= 3; s++) {
+      var k = c0 + s;
+      if (k < 0 || k >= dark.length || dark[k] <= 0.5) continue;
+      var c = 1;
+      for (var a = k - 1; a >= 0 && dark[a] > 0.5; a--) c++;
+      for (var b = k + 1; b < dark.length && dark[b] > 0.5; b++) c++;
+      if (c > best) best = c;
     }
+    return best;
   }
-  if (src.length - cut > 0) src = src.slice(cut);
-  if (!src.length) src = parsed || [];
-  if (!plan) {
-    var nT = src.length ? (src[0].nums || []).length : 0;
-    plan = { per: (nT >= 10 && nT % 5 === 0) ? 5 : 4, lead: 0, monthly: 0, weeks: 0 };
-  }
-  return src.map(function (p, idx) {
-    var seq = rowSeq(p);                              // يمين ← يسار على أعمدة الجدول
-    if (plan.monthly === 5) {
-      /* ورقها: الاسم | المتوسط الشهري (٥) | الأسابيع | رقم — فالمتوسط جنب الاسم والرقم في الطرف التاني */
-      seq = seq.slice(5);
-      if (plan.lead) seq = seq.slice(0, Math.max(0, seq.length - 1));
+
+  /* حبر عنوان كل مجموعة: عنوان «متوسط الشهر» أطول من «الأسبوع ١»، وده اللي بيفرّقهم */
+  function titleInk(cv, bands, vx, groups) {
+    var w = cv.width, h = cv.height;
+    var y0, y1;
+    if (bands && bands.length >= 2) {
+      y0 = bands[0].y0; y1 = bands[0].y1;
+      /* لو أول شريطين قصيرين (عنوان + خانات) ناخد الأول بس */
     } else {
-      if (plan.lead) seq = seq.slice(1);              // عمود رقم الطالب
-      if (plan.monthly) seq = seq.slice(0, Math.max(0, seq.length - plan.monthly));
+      y0 = Math.round(GEO.y0); y1 = Math.round(GEO.y0 + h * 0.10);
     }
-    var groups = [];
-    var n = seq.length;
-    var per = plan.per || 4;
-    for (var i = 0; i + per <= n; i += per) groups.push(seq.slice(i, i + per));
-    if (!groups.length && n) groups.push(seq.slice(0, per));
+    y0 = Math.max(0, Math.round(y0)); y1 = Math.min(h, Math.round(y1));
+    if (y1 - y0 < 4) return groups.map(function () { return 0; });
+    var d = cv.getContext('2d').getImageData(0, y0, w, y1 - y0).data;
+    var hh = y1 - y0;
+    var ink = groups.map(function (g) {
+      var xa = Math.max(0, Math.round(vx[g[0]]) + 4);
+      var xb = Math.min(w, Math.round(vx[g[1] + 1]) - 4);
+      var c = 0;
+      for (var y = 0; y < hh; y++) {
+        var base = y * w * 4;
+        for (var x = xa; x < xb; x++) {
+          var i = base + x * 4;
+          if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 128) c++;
+        }
+      }
+      return c;
+    });
+    return ink;
+  }
 
-    var weeks = groups.map(function (g) {
-      var values = {}, flag = {};
-      FIELDS.forEach(function (f, i) {
-        var cell = g[i];
-        if (!cell) { values[f.key] = null; flag[f.key] = true; return; }
-        if (cell.conf < 55 || cell.v > f.max) { values[f.key] = null; flag[f.key] = true; return; }
-        values[f.key] = cell.v; flag[f.key] = false;
-      });
-      return { values: values, flag: flag };
-    });
-    var sameAll = weeks.every(function (w) {
-      var vs = FIELDS.map(function (f) { return w.values[f.key]; });
-      return vs.every(function (v) { return v != null && v === vs[0]; });
-    });
-    var ocrName = (p.name || '').trim();
-    var listName = '';
-    var numVal = null;
-    if (plan.lead) { var firstC = rowSeq(p)[0]; if (firstC && firstC.v >= 1 && firstC.v <= 200) numVal = firstC.v; }
-    if (names && names.length) {
-      if (numVal && names[numVal - 1]) listName = names[numVal - 1];
-      else if (names[idx]) listName = names[idx];
+  function infer(ncols, hdr) {
+    var vx = GEO.vx, cv = GEO.cv;
+    if (!vx || vx.length < 6 || !cv) return null;
+    var n = vx.length - 1;
+    if (ncols && ncols !== n) return null;
+    var widths = [], i;
+    for (i = 0; i < n; i++) widths.push(vx[i + 1] - vx[i]);
+    var medW = med(widths);
+    if (!medW) return null;
+    /* عمود الاسم: أعرض عمود بفارق واضح عن باقي الأعمدة */
+    var nameIdx = 0;
+    for (i = 1; i < n; i++) if (widths[i] > widths[nameIdx]) nameIdx = i;
+    if (widths[nameIdx] < 1.6 * medW) return null;
+    var nameRight = nameIdx >= n / 2;                       /* الاسم على اليمين؟ */
+
+    /* فرضيتين: فيه عمود رقم في الطرف التاني، أو مفيش */
+    function tryLayout(numIdx) {
+      var body = [], k;
+      for (k = 0; k < n; k++) if (k !== nameIdx && k !== numIdx) body.push(k);
+      for (k = 1; k < body.length; k++) if (body[k] !== body[k - 1] + 1) return null;
+      var bn = body.length;
+      if (bn < 4) return null;
+      var per = 0;
+      if (bn % 5 === 0 && bn / 5 >= 1 && bn / 5 <= 12) per = 5;
+      else if (bn % 4 === 0 && bn / 4 >= 1 && bn / 4 <= 12) per = 4;
+      else return null;
+      return { body: body, per: per, count: bn / per, numIdx: (numIdx == null ? -1 : numIdx) };
     }
-    /* الاسم المطبوع هو الحقيقة؛ القائمة بتكمّل بس، والاختلاف بيبان */
-    var ocrOk = !!ocrName && !/^طالب\s/.test(ocrName) && ocrName.split(/\s+/).length >= 2 && (p.nameConf || 0) >= 60;
-    var normN = function (t) { return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, ''); };
-    var conflict = !!(ocrOk && listName && normN(ocrName) !== normN(listName));
-    var finalName = ocrOk ? ocrName : (listName || ('طالب ' + (numVal || idx + 1)));   // مفيش اسم نصف مقروء
-    return {
-      id: p.id + '_' + idx,
-      name: finalName,
-      nameConflict: conflict,
-      nameMissing: !finalName || /^طالب\s/.test(finalName),
+    var numCand = (nameIdx === n - 1) ? 0 : (nameIdx === 0 ? n - 1 : (nameRight ? n - 1 : 0));
+    var lay = tryLayout(numCand) || tryLayout(null);
+    if (!lay) return null;
+
+    /* حدود المجموعات من الخطوط التخينة، وإلا من عرض الأعمدة المتساوي */
+    var dark = colDark(cv, GEO.y0, GEO.y1);
+    var th = [];
+    for (i = 0; i < vx.length; i++) th.push(thickAt(dark, vx[i]));
+    var medTh = med(th.filter(function (t) { return t > 0; }));
+    var thickTh = medTh * 1.6;
+    var groups = [], cur = [lay.body[0]];
+    for (i = 1; i < lay.body.length; i++) {
+      var cellPrev = lay.body[i - 1], cellNow = lay.body[i];
+      var ruleIdx = cellNow;                                /* الخط بين الخليتين رقم cellNow */
+      var isThick = medTh > 0 && th[ruleIdx] >= thickTh;
+      if (isThick || cellNow !== cellPrev + 1) { groups.push(cur); cur = [cellNow]; }
+      else cur.push(cellNow);
+    }
+    groups.push(cur);
+    var uniform = groups.every(function (g) { return g.length === lay.per; });
+    if (!uniform || groups.length !== lay.count) {
+      /* الخطوط ما اتفقتش مع العدّ: نرجع للعدّ المتساوي ونقول إن الشكل مش مؤكد */
+      groups = [];
+      for (i = 0; i < lay.body.length; i += lay.per) {
+        var g2 = [];
+        for (var j = i; j < Math.min(i + lay.per, lay.body.length); j++) g2.push(lay.body[j]);
+        groups.push(g2);
+      }
+    }
+    var spans = groups.map(function (g) { return [g[0], g[g.length - 1]]; });
+
+    /* مجموعة الشهر: اللي عنوانها أعرض حبرًا */
+    var ink = titleInk(cv, GEO.bands, vx, spans);
+    var order = ink.map(function (v, k) { return { k: k, v: v }; }).sort(function (a, b) { return b.v - a.v; });
+    var monthlyIdx = -1, ambiguous = false;
+    var inkMax = order.length ? order[0].v : 0;
+    var inkMin = order.length ? order[order.length - 1].v : 0;
+    if (order.length >= 2 && inkMax > 0) {
+      if (inkMax >= 1.25 * Math.max(1, order[1].v)) {
+        monthlyIdx = order[0].k;                       /* عنوان أطول بوضوح = مجموعة الشهر */
+      } else if (inkMax < 1.06 * Math.max(1, order[1].v)) {
+        monthlyIdx = -1;                               /* العناوين كلها زي بعضها: مفيش مجموعة شهر */
+      } else {
+        monthlyIdx = order[0].k;                       /* مش واضح: ناخد الأعلى حبرًا ونسأل */
+        ambiguous = true;
+      }
+    } else {
+      monthlyIdx = -1;
+    }
+    if (spans.length < 2) { monthlyIdx = -1; ambiguous = true; }
+
+    var weeks = spans.length - (monthlyIdx >= 0 ? 1 : 0);
+    var plan = {
+      per: lay.per,
+      lead: lay.numIdx >= 0 ? 1 : 0,
+      monthly: monthlyIdx >= 0 ? lay.per : 0,
       weeks: weeks,
-      review: !!sameAll && weeks.length > 0
+      score: 100,
+      infer: {
+        nameIdx: nameIdx,
+        numIdx: lay.numIdx,
+        nameRight: nameRight,
+        fieldDir: nameRight ? -1 : 1,       /* اتجاه الحقول جوه المجموعة: من الاسم للطرف التاني */
+        groups: spans,
+        monthly: monthlyIdx,
+        ink: ink,
+        ambiguous: ambiguous,
+        thick: !!thickTh && medTh > 0,
+        per: lay.per,
+        n: n
+      }
     };
-  });
-}
+    return plan;
+  }
 
-var workers = {};;
-  function apply(){ try { window.planColumns = planPatched; window.rowsToModel = rowsPatched; } catch(e){} }
+  /* خطة احتياطية: نفس الترشيح القديم لو الهندسة مش متاحة */
+  function fallbackPlan(ncols, hdr) {
+    var num = (ncols && ncols >= 3) ? ncols - 1 : 0;
+    var hW = (hdr && hdr.weeks) || 0, hM = !!(hdr && hdr.monthly), hN = !!(hdr && hdr.numCol);
+    var cands = [];
+    function add(per, lead, monthly, base, mSize) {
+      if (!num) return;
+      var mN = monthly ? (mSize || 4) : 0;
+      var rest = num - lead - mN;
+      if (rest <= 0 || rest % per) return;
+      var wk = rest / per;
+      if (wk < 1 || wk > 8) return;
+      var sc = base;
+      if (hW >= 2) sc += (wk === hW ? 10 : -10);
+      if (hM) sc += (monthly ? 7 : -7);
+      if (hN) sc += (lead ? 6 : -6);
+      cands.push({ per: per, lead: lead, monthly: mN, weeks: wk, score: sc });
+    }
+    add(5, 1, 1, 16, 1); add(5, 0, 1, 14, 1);
+    add(5, 1, 1, 14, 5); add(5, 0, 1, 12, 5);
+    add(5, 1, 1, 8); add(5, 0, 1, 7); add(5, 0, 0, 6); add(5, 1, 0, 4);
+    add(4, 1, 1, 4); add(4, 0, 1, 3); add(4, 0, 0, 5); add(4, 1, 0, 2);
+    if (!cands.length) return null;
+    cands.sort(function (a, b) { return b.score - a.score; });
+    return cands[0];
+  }
+
+  function planColumns(ncols, hdr) {
+    var p = null;
+    try { p = infer(ncols, hdr); } catch (e) { p = null; }
+    return p || fallbackPlan(ncols, hdr);
+  }
+
+  /* خريطة الخانات من الخطة نفسها: الحقول جوه المجموعة من الاسم للطرف التاني */
+  function cellOfField(g, k, dir) {
+    return dir < 0 ? (g[1] - k) : (g[0] + k);
+  }
+
+  function rowsToModel(parsed, plan, names) {
+    if (!plan || !plan.infer) return fallbackRows(parsed, plan, names);
+    var inf = plan.infer;
+    var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
+    var hs2 = src.map(function (p) { return (p.band ? (p.band.y1 - p.band.y0) : 0); }).filter(function (x) { return x > 0; });
+    var medH = hs2.length ? med(hs2) : 0;
+    var cut = 0, usedRun = false;
+    if (inf.numIdx >= 0) {
+      var nums2 = src.map(function (p) {
+        var c0 = (p.colOf || {})[inf.numIdx];
+        return (c0 && c0.v >= 1 && c0.v <= 400) ? c0.v : null;
+      });
+      var bestI = -1, bestLen = 0;
+      for (var i2 = 0; i2 < nums2.length; i2++) {
+        if (nums2[i2] == null) continue;
+        var len = 1, prev = nums2[i2];
+        for (var j2 = i2 + 1; j2 < nums2.length; j2++) {
+          if (nums2[j2] == null) continue;
+          if (nums2[j2] > prev && nums2[j2] - prev <= 2) { len++; prev = nums2[j2]; } else break;
+        }
+        if (len > bestLen) { bestLen = len; bestI = i2; }
+      }
+      if (bestLen >= 3 && bestI > 0 && bestI <= 2) { cut = bestI; usedRun = true; }
+    }
+    if (!usedRun) {
+      while (cut < src.length && cut < 2) {
+        var p0 = src[cut];
+        var bh = p0.band ? (p0.band.y1 - p0.band.y0) : 0;
+        if ((medH && bh > medH * 1.25) || isHeaderName(p0)) cut++; else break;
+      }
+    }
+    if (src.length - cut > 0) src = src.slice(cut);
+    if (!src.length) src = parsed || [];
+
+    var groups = inf.groups.slice();
+    var ordered = inf.nameRight ? groups.slice().reverse() : groups.slice();
+    var monthSpan = null, weekSpans = [];
+    ordered.forEach(function (g) {
+      if (inf.monthly >= 0 && g[0] === groups[inf.monthly][0]) monthSpan = g;
+      else weekSpans.push(g);
+    });
+
+    function readGroup(g, p) {
+      var colOf = p.colOf || {};
+      var values = {}, flag = {}, extra = null;
+      FIELDS.forEach(function (f, k) {
+        var ci = cellOfField(g, k, inf.fieldDir);
+        var c = colOf[ci];
+        if (!c || c.conf < 55 || c.v > f.max) { values[f.key] = null; flag[f.key] = true; return; }
+        values[f.key] = c.v; flag[f.key] = false;
+      });
+      if (inf.per >= 5) {
+        var ai = cellOfField(g, 4, inf.fieldDir);
+        var ac = colOf[ai];
+        if (ac && ac.conf >= 55 && ac.v <= 25) extra = ac.v;
+      }
+      return { values: values, flag: flag, extra: extra };
+    }
+
+    return src.map(function (p, idx) {
+      var writtenWeeks = [], weeks = [];
+      weekSpans.forEach(function (g) {
+        var r = readGroup(g, p);
+        writtenWeeks.push(r.extra);
+        weeks.push({ values: r.values, flag: r.flag });
+      });
+      var month = null;
+      if (monthSpan) { var mr = readGroup(monthSpan, p); month = { values: mr.values, flag: mr.flag, avg: mr.extra }; }
+      var sameAll = weeks.every(function (w) {
+        var vs = FIELDS.map(function (f) { return w.values[f.key]; });
+        return vs.every(function (v) { return v != null && v === vs[0]; });
+      });
+      var ocrName = (p.name || '').trim();
+      var numVal = null;
+      if (inf.numIdx >= 0) {
+        var nc = (p.colOf || {})[inf.numIdx];
+        if (nc && nc.v >= 1 && nc.v <= 200) numVal = nc.v;
+      }
+      var listName = '';
+      if (names && names.length) {
+        if (numVal && names[numVal - 1]) listName = names[numVal - 1];
+        else if (names[idx]) listName = names[idx];
+      }
+      var ocrOk = !!ocrName && !/^طالب\s/.test(ocrName) && ocrName.split(/\s+/).length >= 2 && (p.nameConf || 0) >= 60;
+      var normN = function (t) { return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, ''); };
+      var conflict = !!(ocrOk && listName && normN(ocrName) !== normN(listName));
+      var finalName = ocrOk ? ocrName : (listName || ('طالب ' + (numVal || idx + 1)));
+      return {
+        id: p.id + '_' + idx,
+        name: finalName,
+        nameConflict: conflict,
+        nameMissing: !finalName || /^طالب\s/.test(finalName),
+        weeks: weeks,
+        writtenWeeks: writtenWeeks,
+        writtenMonth: month && month.avg != null ? month.avg : null,
+        month: month,
+        review: !!sameAll && weeks.length > 0
+      };
+    });
+  }
+
+  /* الاحتياطي: نفس منطق النسخة القديمة لو الخطة مش من الهندسة */
+  function fallbackRows(parsed, plan, names) {
+    var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
+    return src.map(function (p, idx) {
+      var colOf = p.colOf || {};
+      var keys = Object.keys(colOf).map(Number).sort(function (a, b) { return b - a; });
+      var seq = keys.map(function (k) { return colOf[k]; });
+      var per = (plan && plan.per) || 4;
+      var groups = [];
+      for (var i = 0; i + per <= seq.length; i += per) groups.push(seq.slice(i, i + per));
+      var weeks = groups.map(function (g) {
+        var values = {}, flag = {};
+        FIELDS.forEach(function (f, k) {
+          var c = g[k];
+          if (!c || c.conf < 55 || c.v > f.max) { values[f.key] = null; flag[f.key] = true; return; }
+          values[f.key] = c.v; flag[f.key] = false;
+        });
+        return { values: values, flag: flag };
+      });
+      return { id: p.id + '_' + idx, name: (p.name || '').trim(), nameMissing: false, weeks: weeks, writtenWeeks: [], writtenMonth: null, review: false };
+    });
+  }
+
+  /* إعادة تركيب الخطة بعد ما هي تعدّل الشكل بنفسها */
+  function rebuildPlan(plan, opts) {
+    try {
+      var inf = plan && plan.infer;
+      if (!inf || !inf.n) return null;
+      var n = inf.n, per = opts.per, weeks = opts.weeks;
+      var numIdx = -1;
+      if (opts.num === 'front') numIdx = (inf.nameIdx === 0) ? n - 1 : 0;
+      else if (opts.num === 'end') numIdx = (inf.nameIdx === n - 1) ? 0 : n - 1;
+      var body = [], i;
+      for (i = 0; i < n; i++) if (i !== inf.nameIdx && i !== numIdx) body.push(i);
+      var monCount = opts.monthly === 'none' ? 0 : 1;
+      if (body.length !== per * (weeks + monCount)) return null;
+      var spans = [];
+      for (i = 0; i < body.length; i += per) spans.push([body[i], body[i + per - 1]]);
+      var monthlyIdx = -1;
+      if (monCount) {
+        var near = inf.nameRight ? spans.length - 1 : 0;
+        monthlyIdx = (opts.monthly === 'near') ? near : (spans.length - 1 - near);
+      }
+      return {
+        per: per, lead: numIdx >= 0 ? 1 : 0, monthly: monCount ? per : 0,
+        weeks: weeks, score: 100,
+        infer: {
+          nameIdx: inf.nameIdx, numIdx: numIdx, nameRight: inf.nameRight,
+          fieldDir: inf.fieldDir, groups: spans, monthly: monthlyIdx,
+          ink: inf.ink, ambiguous: false, thick: inf.thick, per: per, n: n
+        }
+      };
+    } catch (e) { return null; }
+  }
+
+  function apply() {
+    installHooks();
+    try { window.__tqRebuildPlan = rebuildPlan; } catch (e) {}
+    try { window.planColumns = planColumns; window.rowsToModel = rowsToModel; window.__taqyeemInfer = true; } catch (e) {}
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
   apply(); setTimeout(apply, 600); setTimeout(apply, 2000);
 })();
