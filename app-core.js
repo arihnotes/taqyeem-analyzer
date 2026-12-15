@@ -933,33 +933,23 @@ function monthDivisor() {
   return (n >= 1 && n <= 12) ? n : 1;
 }
 
-/* مطابقة الاسم بين الشهور: الاسم المقروء ممكن يختلف حرف واحد بين كشف وكشف */
+/* مطابقة الطالب بين الشهور: اسم مطبوع متحقق فقط. ممنوع تشابه الأسماء أو ترتيب الصفوف أو «طالب ١». */
 function normName(t) {
   return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 }
-function lev(a, b) {
-  var m = a.length, n = b.length;
-  if (!m) return n; if (!n) return m;
-  var prev = [], cur = [], i, j;
-  for (j = 0; j <= n; j++) prev[j] = j;
-  for (i = 1; i <= m; i++) {
-    cur[0] = i;
-    for (j = 1; j <= n; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
-    }
-    prev = cur.slice();
-  }
-  return prev[n];
+function verifiedName(t) {
+  var n = String(t || '').trim();
+  if (!n) return false;
+  if (/^طالب/.test(n)) return false;
+  if (n.split(/\s+/).length < 2) return false;
+  return true;
 }
 function findInMonth(m, name) {
-  var nm = normName(name);
-  var rows = (m && m.rows) || [];
+  if (!verifiedName(name)) return null;
+  var nm = normName(name), rows = (m && m.rows) || [];
   var exact = rows.filter(function (x) { return normName(x.name) === nm; });
-  if (exact.length === 1) return exact[0];
-  if (exact.length > 1) return null;
-  if (nm.length < 6) return null;
-  var near = rows.filter(function (x) { return lev(normName(x.name), nm) <= 2; });
-  return near.length === 1 ? near[0] : null;
+  if (exact.length !== 1) return null;
+  return exact[0];
 }
 function overallFor(r, months, N) {
   var vals = [];
