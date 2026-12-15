@@ -932,13 +932,41 @@ function monthDivisor() {
   var n = el ? parseInt(el.value, 10) : 1;
   return (n >= 1 && n <= 12) ? n : 1;
 }
+
+/* مطابقة الاسم بين الشهور: الاسم المقروء ممكن يختلف حرف واحد بين كشف وكشف */
+function normName(t) {
+  return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+}
+function lev(a, b) {
+  var m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  var prev = [], cur = [], i, j;
+  for (j = 0; j <= n; j++) prev[j] = j;
+  for (i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+    }
+    prev = cur.slice();
+  }
+  return prev[n];
+}
+function findInMonth(m, name) {
+  var nm = normName(name);
+  var rows = (m && m.rows) || [];
+  var exact = rows.filter(function (x) { return normName(x.name) === nm; });
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  if (nm.length < 6) return null;
+  var near = rows.filter(function (x) { return lev(normName(x.name), nm) <= 2; });
+  return near.length === 1 ? near[0] : null;
+}
 function overallFor(r, months, N) {
   var vals = [];
   if (!months || months.length < N) return null;
-  var nm = cleanName(r.name);
   var seen = 0;
   (months || []).forEach(function (m) {
-    var e = (m.rows || []).filter(function (x) { return x.name === nm; })[0];
+    var e = findInMonth(m, r.name);
     if (e && e.v != null) { vals.push(e.v); seen++; }
   });
   if (seen < months.length) return null;
