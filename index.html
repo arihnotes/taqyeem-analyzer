@@ -18,6 +18,8 @@
 .shape-row span { flex: 0 0 110px; color: #445; }
 .shape-row b { min-width: 20px; text-align: center; }
 .shape-err { color: #a33; font-size: 14px; }
+/* المدخلات الأصلية بتتفتح من الزرارين، فمش لازم تبان كصفوف Choose File في الشاشة */
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>
 </head>
 <body>
@@ -43,11 +45,6 @@
   <label class="sr"><input id="file-gallery" type="file" accept="image/*,image/heic,image/heif,application/pdf,.pdf"></label>
   <label class="sr"><input id="file-camera" type="file" accept="image/*" capture="environment"></label>
 
-  <div class="seg" id="seg-mode" role="group" aria-label="نوع الأرقام في الكشف">
-    <button type="button" data-mode="auto" class="on">تلقائي</button>
-    <button type="button" data-mode="print">أرقام مطبوعة</button>
-    <button type="button" data-mode="hand">خط إيد</button>
-  </div>
   <button id="retry-cam" class="up" type="button" hidden style="margin-top:10px">صوّري تاني بالكاميرا</button>
   <div class="card" id="names-card">
     <h2><span>قائمة الأسماء</span><span id="names-info">مش محفوظة</span></h2>
