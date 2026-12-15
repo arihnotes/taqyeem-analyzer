@@ -808,6 +808,68 @@ window.TQEnhance = function (img, onStep) {
       return { values: values, flag: flag, extra: extra };
     }
 
+    /* ---- الشهر: الهندسة بتقول مجموعة، والبيانات بتحكم ----
+       لو المجموعة اللي الهندسة اختارتها مفيهاش ولا قيمة مقروءة، ومجموعة تانية فيها قيم،
+       الشهر يتحرك للي فيها قيم. ولو الاتنين فيهم قيم، بنقارن مجموع الأسابيع بالشهر. */
+    function readCount(g) {
+      var n = 0;
+      src.forEach(function (p) {
+        var co = p.colOf || {}, got = 0;
+        FIELDS.forEach(function (f, k) {
+          var c = co[cellOfField(g, k, inf.fieldDir)];
+          if (c && c.conf >= 55 && c.v <= f.max) got++;
+        });
+        if (got) n++;
+      });
+      return n;
+    }
+    function sumErr(monthG, weekGs) {
+      var tot = 0, cnt = 0;
+      src.forEach(function (p) {
+        var co = p.colOf || {};
+        FIELDS.forEach(function (f, k) {
+          var mc = co[cellOfField(monthG, k, inf.fieldDir)];
+          if (!mc || mc.conf < 55 || mc.v > f.max) return;
+          var s = 0, any = false;
+          weekGs.forEach(function (g) {
+            var c = co[cellOfField(g, k, inf.fieldDir)];
+            if (c && c.conf >= 55 && c.v <= f.max) { s += c.v; any = true; }
+          });
+          if (!any) return;
+          tot += Math.abs(mc.v - s) / Math.max(1, s);
+          cnt++;
+        });
+      });
+      return cnt ? tot / cnt : -1;
+    }
+    (function () {
+      if (!monthSpan || !weekSpans.length) return;
+      var cur = readCount(monthSpan);
+      var alt = null, altBest = cur;
+      weekSpans.forEach(function (g) { var c = readCount(g); if (c > altBest) { altBest = c; alt = g; } });
+      if (alt) {
+        weekSpans = weekSpans.filter(function (g) { return g !== alt; });
+        weekSpans.push(monthSpan);
+        monthSpan = alt;
+        inf.monthMoved = true;
+        return;
+      }
+      if (cur > 0) {
+        var e1 = sumErr(monthSpan, weekSpans);
+        var other = null, e2 = 1e9;
+        weekSpans.forEach(function (g) {
+          var rest = weekSpans.filter(function (x) { return x !== g; });
+          var e = sumErr(g, rest.concat([monthSpan]));
+          if (e >= 0 && e < e2) { e2 = e; other = g; }
+        });
+        if (other && e1 >= 0 && e2 < e1 * 0.6) {
+          weekSpans = weekSpans.filter(function (g) { return g !== other; });
+          weekSpans.push(monthSpan);
+          monthSpan = other;
+          inf.monthMoved = true;
+        }
+      }
+    })();
     return src.map(function (p, idx) {
       var writtenWeeks = [], weeks = [];
       weekSpans.forEach(function (g) {
