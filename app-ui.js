@@ -36,8 +36,18 @@ function structureOk(pr) {
   if (total !== ncols) return false;
   if ((plan.weeks || 0) < 2) return false;
   /* الجدول الناقص أخطر من الرفض: صف ناقص = متوسط ناقص وهي مش هتلاحظ.
-     الورقة الكاملة ٢٧ عمود (٢٨ خط) و١١ صف (١٠ تلاميذ + الهيدر). */
-  if ((pr.vlines || 0) < 27 || (pr.bands || 0) < 11) return false;
+     الأرقام مش ثابتة: بتتحسب من الخطة نفسها، فتشتغل على ورقة ٢٧ عمود
+     (٤ أسابيع + ٥ متوسط شهري) وورقة ٢٨ عمود (٥ أسابيع + متوسط واحد). */
+  /* لازم عدد الخطوط يطابق الخطة بالظبط: خطة "بتركب بالعدّ" على جدول
+     ناقص خطين بتطلع شكلها صح وهي غلط، فالمساواة مش الأكبر-من */
+  if ((pr.vlines || 0) !== total + 1) return false;
+  /* الخطوط لازم تغطي عرض الجدول كله: لو أول/آخر خط بعيد عن الحد يبقى الإطار
+     الخارجي اتقص، والخطوط الناقصة بتخلي الخطة "تتركب بالعدّ" وهي غلط */
+  if (pr.vspan) {
+    var vf = pr.vspan[0], vl = pr.vspan[1], vw = pr.vspan[2] || 0;
+    if (vw && (vf > 0.05 * vw || vl < 0.95 * vw)) return false;
+  }
+  if (nrows < 3) return false;
   /* عدد التلاميذ اللي طلعوا لازم يساوي عدد صفوف الأسماء اللي اتقرت فعلًا */
   var nameRows = (pr.rows || []).filter(function (r) {
     return !isHeaderName(r) && String(r.name || '').trim().length >= 2;
@@ -178,6 +188,7 @@ function applyParsed(parsedList, fromPdf) {
   state.zeroHint = !!p0.zeroDoubt;
   state.lowRes = !!(lastPrep && lastPrep.lowRes);
   render();
+  try { updateShapeBar(plan, parsedRows); } catch (e) { console.warn('shape bar', e); }
   var wk = 0;
   rows.forEach(function (r) { if (r.weeks.length > wk) wk = r.weeks.length; });
   showNote('اتقرأ ' + rows.length + ' صف' + (wk ? ' و' + wk + ' أسبوع' : '') + (fromPdf ? ' من ملف PDF' : '') + (state.handMode ? ' — الأرقام بخط الإيد اتقرت على جهازك' : '') + '. المتوسطات ظاهرة تحت' + (flaggedCells().length ? '، والخانات التي عليها «؟» تحتاج إلى مراجعة.' : '.'));
@@ -649,4 +660,102 @@ window.__readUrl = async function (url) {
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* ---------- تأكيد شكل الكشف: بيظهر بس لما الشكل مش واضح من الورقة ---------- */
+var shapeState = null;
+var AR_D = '٠١٢٣٤٥٦٧٨٩';
+function arNum(n) { return String(n).split('').map(function (d) { return AR_D[+d] || d; }).join(''); }
+function shapeMonLabel(m) { return m === 'none' ? 'مفيش' : (m === 'near' ? 'جنب الاسم' : 'الطرف التاني'); }
+function shapeNumLabel(nu) { return nu === 'none' ? 'مفيش' : (nu === 'front' ? 'الشمال' : 'اليمين'); }
+
+function shapeSentence(plan) {
+  var inf = plan && plan.infer;
+  if (!inf) return '';
+  var w = plan.weeks || 0, per = plan.per || 0, mon = plan.monthly > 0;
+  var t = 'قرأت الكشف ' + arNum(w) + ' أسابيع × ' + arNum(per) + ' خانات';
+  if (mon) t += ' + متوسط الشهر';
+  t += '، والاسم على ' + (inf.nameRight ? 'اليمين' : 'الشمال') + '. صح؟';
+  return t;
+}
+
+function shapePaint() {
+  if (!shapeState) return;
+  $('#shape-text').textContent = shapeSentence(shapeState.plan);
+  $('#sh-w-val').textContent = arNum(shapeState.weeks);
+  $('#sh-per').textContent = arNum(shapeState.per);
+  $('#sh-mon').textContent = shapeMonLabel(shapeState.monthly);
+  $('#sh-num').textContent = shapeNumLabel(shapeState.num);
+}
+
+function shapeApply() {
+  var st = shapeState;
+  if (!st) return;
+  var plan = window.__tqRebuildPlan ? window.__tqRebuildPlan(st.plan, {
+    per: st.per, weeks: st.weeks, monthly: st.monthly, num: st.num
+  }) : null;
+  $('#shape-card').hidden = false;
+  $('#shape-panel').hidden = false;
+  if (!plan) {
+    var e = $('#sh-err');
+    if (e) { e.hidden = false; e.textContent = 'الأرقام دي مش متوافقة مع عدد الأعمدة في الورقة (' + arNum(st.plan.infer.n) + ' عمود). ظبطي الأسابيع أو الخانات.'; }
+    return;
+  }
+  var rows = rowsToModel(st.rows, plan, loadNames());
+  if (!rows.length) {
+    var e2 = $('#sh-err');
+    if (e2) { e2.hidden = false; e2.textContent = 'الشكل ده ما طلّعش صفوف. رجّعي التعديل أو جرّبي صورة تانية.'; }
+    return;
+  }
+  state.rows = rows;
+  state.edited = {};
+  state.week = 0;
+  shapeState.plan = plan;
+  $('#shape-card').hidden = true;
+  $('#shape-panel').hidden = true;
+  render();
+  showNote('ظبطت الشكل: ' + shapeSentence(plan).replace(' صح؟', ''));
+}
+
+function updateShapeBar(plan, parsedRows) {
+  var card = $('#shape-card');
+  if (!card) return;
+  var inf = plan && plan.infer;
+  /* مش بنسأل غير لما الهندسة نفسها مش حاسمة */
+  if (!inf || !inf.ambiguous) { card.hidden = true; shapeState = null; return; }
+  shapeState = {
+    plan: plan, rows: parsedRows || [],
+    weeks: plan.weeks || 0, per: plan.per || 0,
+    monthly: (plan.monthly > 0 ? (inf.nameRight ? (inf.monthly === (plan.weeks || 0)) ? 'near' : 'far' : (inf.monthly === 0 ? 'near' : 'far')) : 'none'),
+    num: (inf.numIdx < 0 ? 'none' : (inf.numIdx === 0 ? 'front' : 'end'))
+  };
+  shapePaint();
+  $('#shape-panel').hidden = true;
+  $('#sh-err').hidden = true;
+  card.hidden = false;
+}
+
+(function bindShape() {
+  function on(id, fn) { var el = $(id); if (el) el.addEventListener('click', fn); }
+  on('#shape-ok', function () { var c = $('#shape-card'); if (c) c.hidden = true; });
+  on('#shape-edit', function () { var p = $('#shape-panel'); if (p) p.hidden = false; });
+  on('#sh-cancel', function () { var p = $('#shape-panel'); if (p) p.hidden = true; });
+  on('#sh-w-minus', function () { if (!shapeState) return; shapeState.weeks = Math.max(1, shapeState.weeks - 1); shapePaint(); });
+  on('#sh-w-plus', function () { if (!shapeState) return; shapeState.weeks = Math.min(12, shapeState.weeks + 1); shapePaint(); });
+  on('#sh-per', function () {
+    if (!shapeState) return;
+    shapeState.per = shapeState.per === 5 ? 4 : 5;
+    shapePaint();
+  });
+  on('#sh-mon', function () {
+    if (!shapeState) return;
+    shapeState.monthly = shapeState.monthly === 'none' ? 'near' : (shapeState.monthly === 'near' ? 'far' : 'none');
+    shapePaint();
+  });
+  on('#sh-num', function () {
+    if (!shapeState) return;
+    shapeState.num = shapeState.num === 'none' ? 'front' : (shapeState.num === 'front' ? 'end' : 'none');
+    shapePaint();
+  });
+  on('#sh-apply', shapeApply);
 })();
