@@ -746,7 +746,10 @@ window.TQEnhance = function (img, onStep) {
   }
 
   function rowsToModel(parsed, plan, names) {
-    if (!plan || !plan.infer) return fallbackRows(parsed, plan, names);
+    /* خطة من غير هندسة = مفيش عمود معروف لكل قيمة.
+       هنا كان بيحصل تخمين بالترتيب (fallbackRows) وده طلع قيم غلط في جدول شكله سليم.
+       دلوقتي بنرجّع صفر صفوف، فالحارس بيرفض الجدول بدل ما يعرض تخمين. */
+    if (!plan || !plan.infer) return [];
     var inf = plan.infer;
     var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
     var hs2 = src.map(function (p) { return (p.band ? (p.band.y1 - p.band.y0) : 0); }).filter(function (x) { return x > 0; });
