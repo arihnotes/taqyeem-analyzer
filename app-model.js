@@ -244,6 +244,13 @@ async function analyze(img, onStep) {
       if (keepL.length >= 6 && keepL.length < vxAll.length) vxAll = keepL;
     }
   }
+  /* لو خطوط الجدول مش موجودة، مفيش فايدة نقرا خانات: نرجع فورًا عشان الرفض يظهر بسرعة */
+  if (vxAll.length < 6 || bands.length < 3) {
+    return { rows: [], header: { weeks: 0, monthly: false, numCol: false, text: '' }, plan: null,
+             bandH: 0, ncols: 0, width: cv.width, height: cv.height, bands: bands.length, vlines: vxAll.length,
+             arabicSeen: false, tplUsed: false, zeroDoubt: false, modelCells: 0, handRows: 0,
+             script: 'arabic', mass: { ar: 0, en: 0 }, refuse: true };
+  }
   var mode = state.scriptMode || 'auto';
   /* وضع «أرقام مطبوعة» بيقرأ بموديل الأرقام زي التلقائي: الموديل بيقرا المطبوع أدق بكتير من tesseract.
      لو الموديل مش متاح (أول تشغيل أو الملفات مش محفوظة) بيرجع لـ tesseract زي الأول. */
@@ -501,7 +508,7 @@ async function analyze(img, onStep) {
   if (bands.length) { var hs = bands.map(function (b) { return b.y1 - b.y0; }).sort(function (a, b) { return a - b; }); bandH = hs[Math.floor(hs.length / 2)]; }
   var ncolsTyp = 0;
   if (rows.length) { var ncs = rows.map(function (r) { return r.ncols || 0; }).sort(function (a, b) { return a - b; }); ncolsTyp = ncs[Math.floor(ncs.length / 2)]; }
-  return { rows: rows, header: hdr, plan: planColumns(ncolsTyp, hdr), bandH: bandH, ncols: ncolsTyp, width: w, height: cv.height, bands: bands.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
+  return { rows: rows, header: hdr, plan: planColumns(ncolsTyp, hdr), bandH: bandH, ncols: ncolsTyp, width: w, height: cv.height, bands: bands.length, vlines: vxAll.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
 }
 
 /* خطة الأعمدة: عدد أسابيع × عدد حقول الأسبوع، وهل فيه عمود رقم طالب أو مجموعة متوسط شهري */
@@ -815,4 +822,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-      }
+}
