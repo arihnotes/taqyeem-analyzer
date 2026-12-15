@@ -307,9 +307,35 @@ window.TQEnhance = function (img, onStep) {
 
 
 
-/* ===== رقعة الصفوف: تُطبّق بعد تحميل شل التطبيق ===== */
+/* ===== رقعة ===== */
 (function(){
-  var patched = function rowsToModel(parsed, plan, names) {
+  var planPatched = function planColumns(ncols, hdr) {
+  var num = (ncols && ncols >= 3) ? ncols - 1 : 0;      // بدون عمود الاسم
+  var hW = (hdr && hdr.weeks) || 0, hM = !!(hdr && hdr.monthly), hN = !!(hdr && hdr.numCol);
+  var cands = [];
+  function add(per, lead, monthly, base, mSize) {
+    if (!num) return;
+    var mN = monthly ? (mSize || 4) : 0;
+    var rest = num - lead - mN;
+    if (rest <= 0 || rest % per) return;
+    var wk = rest / per;
+    if (wk < 1 || wk > 8) return;
+    var sc = base;
+    if (hW >= 2) sc += (wk === hW ? 10 : -10);
+    if (hM) sc += (monthly ? 7 : -7);
+    if (hN) sc += (lead ? 6 : -6);
+    cands.push({ per: per, lead: lead, monthly: mN, weeks: wk, score: sc });
+  }
+  /* مجموعة المتوسط الشهري في ورقها خمس خانات زي مجموعة الأسبوع (صفي، منزلي، تقييم، سلوك، متوسط الأسبوع) */
+  add(5, 1, 1, 14, 5); add(5, 0, 1, 12, 5);
+  add(5, 1, 1, 8); add(5, 0, 1, 7); add(5, 0, 0, 6); add(5, 1, 0, 4);
+  add(4, 1, 1, 4); add(4, 0, 1, 3); add(4, 0, 0, 5); add(4, 1, 0, 2);
+  if (!cands.length) return null;
+  cands.sort(function (a, b) { return b.score - a.score; });
+  return cands[0];
+}
+/* قيم الصف مرتّبة يمين ← يسار على أعمدة الجدول نفسها، عشان خانة مش مقروءة ما تزحلقش الباقي */;
+  var rowsPatched = function rowsToModel(parsed, plan, names) {
   var src = (parsed || []).filter(function (p) { return !isHeaderRow(p); });
   var hs2 = src.map(function (p) { return (p.band ? (p.band.y1 - p.band.y0) : 0); }).filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; });
   var medH = hs2.length ? hs2[Math.floor(hs2.length / 2)] : 0;
@@ -347,13 +373,20 @@ window.TQEnhance = function (img, onStep) {
   }
   return src.map(function (p, idx) {
     var seq = rowSeq(p);                              // يمين ← يسار على أعمدة الجدول
-    if (plan.lead) seq = seq.slice(1);                // عمود رقم الطالب
-    if (plan.monthly) seq = seq.slice(0, Math.max(0, seq.length - plan.monthly));  // متوسط شهري محسوب في التطبيق
+    if (plan.monthly === 5) {
+      /* ورقها: الاسم | المتوسط الشهري (٥) | الأسابيع | رقم — فالمتوسط جنب الاسم والرقم في الطرف التاني */
+      seq = seq.slice(5);
+      if (plan.lead) seq = seq.slice(0, Math.max(0, seq.length - 1));
+    } else {
+      if (plan.lead) seq = seq.slice(1);              // عمود رقم الطالب
+      if (plan.monthly) seq = seq.slice(0, Math.max(0, seq.length - plan.monthly));
+    }
     var groups = [];
     var n = seq.length;
     var per = plan.per || 4;
     for (var i = 0; i + per <= n; i += per) groups.push(seq.slice(i, i + per));
     if (!groups.length && n) groups.push(seq.slice(0, per));
+
     var weeks = groups.map(function (g) {
       var values = {}, flag = {};
       FIELDS.forEach(function (f, i) {
@@ -393,9 +426,7 @@ window.TQEnhance = function (img, onStep) {
 }
 
 var workers = {};;
-  function apply(){ try { window.rowsToModel = patched; } catch(e){} }
+  function apply(){ try { window.planColumns = planPatched; window.rowsToModel = rowsPatched; } catch(e){} }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
-  apply();
-  setTimeout(apply, 600);
-  setTimeout(apply, 2000);
+  apply(); setTimeout(apply, 600); setTimeout(apply, 2000);
 })();
