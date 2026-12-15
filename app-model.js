@@ -167,12 +167,13 @@ function cellInkBlob(cv, x0, y0, x1, y1) {
   for (var i = 0, j = 0; i < im.length; i += 4, j++) sub[j] = (im[i] * 0.299 + im[i + 1] * 0.587 + im[i + 2] * 0.114) | 0;
   return blobStats(sub, cw, ch);
 }
-function modelCellRead(gray, gw, cell, band) {
+function modelCellRead(gray, gw, cell, band, padF) {
   var lib = window.__digitLib, model = window.__digitModel;
   if (!lib || !model || !gray) return null;
   var gh = Math.round(gray.length / gw);
   /* هامش داخلي يمنع دخول خط الجدول في الخانة (خطوط الصورة المعالجة أسمك من الأصل) */
-  var pad = Math.max(4, Math.round(Math.min(cell.x1 - cell.x0, band.y1 - band.y0) * 0.08));
+  var padK = (padF == null ? 0.08 : padF);
+  var pad = Math.max(2, Math.round(Math.min(cell.x1 - cell.x0, band.y1 - band.y0) * padK));
   var x0 = Math.max(0, Math.ceil(cell.x0) + pad), x1 = Math.min(gw, Math.floor(cell.x1) - pad);
   var y0 = Math.max(0, Math.ceil(band.y0) + pad), y1 = Math.min(gh, Math.floor(band.y1) - pad);
   var cw = x1 - x0, ch = y1 - y0;
@@ -431,7 +432,34 @@ async function analyze(img, onStep) {
         var tv = m.two.a * 10 + m.two.b;
         if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
       }
-      if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
+      if (bp < DIGIT_TH) {
+        /* مش متأكد: بنعيد القراءة بقصّ مختلف (هامش أضيق/أوسع). بنقبل الرقم بس لو القراءتين
+           اتفقتا على نفس الرقم والتانية واثقة — قراءتين مستقلتين متفقين، وإلا يفضل «؟». */
+        var acc = null;
+        try {
+          var cellX = null;
+          for (var cx = 0; cx < (r.cells || []).length; cx++) {
+            if (Math.round(r.cells[cx].x0) === Math.round(m.x0)) { cellX = r.cells[cx]; break; }
+          }
+          if (cellX) {
+            var pads = [0.02, 0.14];
+            for (var pi = 0; pi < pads.length && !acc; pi++) {
+              var alt = modelCellRead(gray, w, cellX, r.band, pads[pi]);
+              if (!alt) continue;
+              var abi = 0, abp = -1;
+              for (var ai = 0; ai < 10; ai++) if (alt.probs[base + ai] > abp) { abp = alt.probs[base + ai]; abi = ai; }
+              if (abi === bi && abp >= DIGIT_TH && !alt.two) {
+                if (abi === 0) {
+                  if (abp >= ZERO_PROB && zeroPlausible(alt.blob) && (!refH || alt.blob.bh >= 0.18 * refH)) acc = { v: 0, conf: Math.round(Math.min(abp, bp) * 100) };
+                } else acc = { v: abi, conf: Math.round(Math.min(abp, 0.90) * 100) };
+              }
+            }
+          }
+        } catch (eR) {}
+        if (!acc) return;                              // مش متأكد → «؟» ومش داخل في أي متوسط
+        byX[Math.round(m.x0)] = { v: acc.v, conf: acc.conf, x0: m.x0, model: true, agree: true };
+        return;
+      }
       var kx = Math.round(m.x0);
       /* الصفر: ثقة أعلى + شكل حبر محتمل + حجم يقارن بأرقام الصف، وإلا يفضل «؟» */
       if (bi === 0) {
@@ -875,4 +903,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-      }
+}
