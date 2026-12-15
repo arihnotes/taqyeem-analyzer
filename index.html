@@ -6,19 +6,6 @@
 <meta name="theme-color" content="#1f5f58">
 <title>مساعد المعلم</title>
 <link rel="stylesheet" href="app.css">
-<style>
-#shape-card { border: 1px solid #2f7d74; }
-#shape-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
-#shape-line span { flex: 1 1 200px; }
-#shape-line button, .shape-row button { font: inherit; padding: 6px 12px; border-radius: 8px;
-  border: 1px solid #2f7d74; background: #2f7d74; color: #fff; }
-#shape-edit, #sh-cancel { background: #fff; color: #2f7d74; }
-#shape-panel { margin-top: 10px; display: grid; gap: 8px; }
-.shape-row { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.shape-row span { flex: 0 0 110px; color: #445; }
-.shape-row b { min-width: 20px; text-align: center; }
-.shape-err { color: #a33; font-size: 14px; }
-</style>
 </head>
 <body>
 <div class="hdr">
@@ -85,39 +72,6 @@
       <span id="mon-info"></span>
     </div>
     <div id="mon-list"></div>
-  </div>
-
-  <div class="card" id="shape-card" hidden>
-    <div id="shape-line">
-      <span id="shape-text"></span>
-      <button id="shape-ok" type="button">صح</button>
-      <button id="shape-edit" type="button">تعديل</button>
-    </div>
-    <div id="shape-panel" hidden>
-      <div class="shape-row">
-        <span>عدد الأسابيع</span>
-        <button id="sh-w-minus" type="button">−</button>
-        <b id="sh-w-val">٥</b>
-        <button id="sh-w-plus" type="button">+</button>
-      </div>
-      <div class="shape-row">
-        <span>خانات المجموعة</span>
-        <button id="sh-per" type="button">٥</button>
-      </div>
-      <div class="shape-row">
-        <span>متوسط الشهر</span>
-        <button id="sh-mon" type="button">جنب الاسم</button>
-      </div>
-      <div class="shape-row">
-        <span>رقم الطالب</span>
-        <button id="sh-num" type="button">الطرف التاني</button>
-      </div>
-      <div class="shape-row">
-        <button id="sh-apply" type="button">طبّق</button>
-        <button id="sh-cancel" type="button">إلغاء</button>
-      </div>
-      <div id="sh-err" class="shape-err" hidden></div>
-    </div>
   </div>
 
   <div class="card" id="table-card" hidden>
