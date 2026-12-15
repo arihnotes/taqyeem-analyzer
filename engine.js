@@ -1,4 +1,106 @@
 /* ===== TQEnhance: page detect -> warp -> deskew -> upscale -> normalise ===== */
+/* ===== page quad detection: largest bright region -> four extreme corners =====
+   Runs on a downscaled greyscale copy. Returns [tl,tr,br,bl] in full-resolution
+   coordinates, or null when no confident paper-like quad is found. */
+window.TQPageQuad = function (img, W0, H0) {
+  var variants = [{ S: 760, q: 0.50, minArea: 0.20 }, { S: 520, q: 0.35, minArea: 0.16 }];
+  for (var vi = 0; vi < variants.length; vi++) {
+    var v = variants[vi];
+    var S = Math.min(1, v.S / Math.max(W0, H0));
+    var aw = Math.max(24, Math.round(W0 * S)), ah = Math.max(24, Math.round(H0 * S));
+    var c = document.createElement('canvas'); c.width = aw; c.height = ah;
+    var ctx = c.getContext('2d');
+    try { ctx.drawImage(img, 0, 0, aw, ah); } catch (e) { continue; }
+    var d = ctx.getImageData(0, 0, aw, ah).data;
+    var g = new Uint8Array(aw * ah), hist = new Uint32Array(256), i, p, x, y;
+    for (i = 0, p = 0; i < d.length; i += 4, p++) {
+      var val = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
+      g[p] = val; hist[val]++;
+    }
+    /* Otsu, but never below the variant's brightness floor (paper is bright) */
+    var total = aw * ah, sum = 0;
+    for (i = 0; i < 256; i++) sum += i * hist[i];
+    var sumB = 0, wB = 0, best = 0, otsu = 128;
+    for (i = 0; i < 256; i++) {
+      wB += hist[i]; if (!wB) continue;
+      var wF = total - wB; if (!wF) break;
+      sumB += i * hist[i];
+      var mB = sumB / wB, mF = (sum - sumB) / wF;
+      var bt = wB * wF * (mB - mF) * (mB - mF);
+      if (bt > best) { best = bt; otsu = i; }
+    }
+    var thr = Math.max(otsu, Math.round(v.q * 255));
+    /* largest 4-connected bright component */
+    var seen = new Uint8Array(aw * ah), stack = new Int32Array(aw * ah);
+    var bestCount = 0, bestPts = null;
+    for (var s0 = 0; s0 < aw * ah; s0++) {
+      if (seen[s0] || g[s0] < thr) continue;
+      var sp = 0; stack[sp++] = s0; seen[s0] = 1;
+      var pts = [], count = 0;
+      while (sp) {
+        var q = stack[--sp]; count++; pts.push(q);
+        var qx = q % aw, qy = (q - qx) / aw;
+        if (qx > 0) { var n1 = q - 1; if (!seen[n1] && g[n1] >= thr) { seen[n1] = 1; stack[sp++] = n1; } }
+        if (qx < aw - 1) { var n2 = q + 1; if (!seen[n2] && g[n2] >= thr) { seen[n2] = 1; stack[sp++] = n2; } }
+        if (qy > 0) { var n3 = q - aw; if (!seen[n3] && g[n3] >= thr) { seen[n3] = 1; stack[sp++] = n3; } }
+        if (qy < ah - 1) { var n4 = q + aw; if (!seen[n4] && g[n4] >= thr) { seen[n4] = 1; stack[sp++] = n4; } }
+      }
+      if (count > bestCount) { bestCount = count; bestPts = pts; }
+    }
+    if (!bestPts || bestCount < aw * ah * v.minArea) continue;
+    /* extreme corners: TL=min(x+y) TR=max(x-y) BR=max(x+y) BL=min(x-y) */
+    var a1 = 1e9, a2 = -1e9, b1 = 1e9, b2 = -1e9, cTL = null, cBR = null, cTR = null, cBL = null;
+    for (var k = 0; k < bestPts.length; k++) {
+      var idx = bestPts[k], px = idx % aw, py = (idx - px) / aw;
+      var s1 = px + py, s2 = px - py;
+      if (s1 < a1) { a1 = s1; cTL = [px, py]; }
+      if (s1 > a2) { a2 = s1; cBR = [px, py]; }
+      if (s2 > b2) { b2 = s2; cTR = [px, py]; }
+      if (s2 < b1) { b1 = s2; cBL = [px, py]; }
+    }
+    if (!cTL || !cTR || !cBR || !cBL) continue;
+    var quad = [cTL, cTR, cBR, cBL];
+    /* sanity: area share, paper-like aspect, convexity, edge lengths */
+    var poly = 0;
+    for (var k2 = 0; k2 < 4; k2++) {
+      var q1 = quad[k2], q2 = quad[(k2 + 1) % 4];
+      poly += q1[0] * q2[1] - q2[0] * q1[1];
+    }
+    var areaFrac = Math.abs(poly) / 2 / (aw * ah);
+    var wTop = Math.hypot(cTR[0] - cTL[0], cTR[1] - cTL[1]);
+    var wBot = Math.hypot(cBR[0] - cBL[0], cBR[1] - cBL[1]);
+    var hL = Math.hypot(cBL[0] - cTL[0], cBL[1] - cTL[1]);
+    var hR = Math.hypot(cBR[0] - cTR[0], cBR[1] - cTR[1]);
+    var aspect = ((wTop + wBot) / 2) / Math.max(1, (hL + hR) / 2);
+    var cross = [];
+    for (var k3 = 0; k3 < 4; k3++) {
+      var A = quad[k3], B = quad[(k3 + 1) % 4], C = quad[(k3 + 2) % 4];
+      cross.push((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]));
+    }
+    var convex = (cross[0] > 0 && cross[1] > 0 && cross[2] > 0 && cross[3] > 0) ||
+                 (cross[0] < 0 && cross[1] < 0 && cross[2] < 0 && cross[3] < 0);
+    var minEdge = Math.min(wTop, wBot, hL, hR);
+    var ok = areaFrac > 0.22 && areaFrac < 0.995 && aspect > 0.45 && aspect < 2.4 && convex &&
+             minEdge > 0.25 * Math.min(aw, ah);
+    if (!ok) continue;
+    var kf = 1 / S;
+    var qf = quad.map(function (q) { return [q[0] * kf, q[1] * kf]; });
+    /* لو المنطقة اللي اتلقطت هي إطار الجدول مش الورقة (نسبة مش نسبة A4)
+       نكبّرها 2.5% عشان خطوط الإطار تبقى جوّه الصورة بعد التصحيح */
+    if (aspect < 1.33 || aspect > 1.50) {
+      var cxm = 0, cym = 0;
+      for (var kd = 0; kd < 4; kd++) { cxm += qf[kd][0]; cym += qf[kd][1]; }
+      cxm /= 4; cym /= 4;
+      qf = qf.map(function (q) { return [cxm + (q[0] - cxm) * 1.025, cym + (q[1] - cym) * 1.025]; });
+      var dil = 1;
+    }
+    return { quad: qf,
+             meta: { areaFrac: Math.round(areaFrac * 1000) / 1000, aspect: Math.round(aspect * 1000) / 1000,
+                     variant: vi, thr: thr, minEdge: Math.round(minEdge), dilated: (aspect < 1.33 || aspect > 1.50) } };
+  }
+  return null;
+};
+
 window.TQEnhance = function (img, onStep) {
   var step = onStep || function () {};
   var W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
@@ -110,6 +212,17 @@ window.TQEnhance = function (img, onStep) {
     info.inb = [inb(tl), inb(tr), inb(br), inb(bl)];
     if (inb(tl) && inb(tr) && inb(br) && inb(bl) && area([tl, tr, br, bl]) > 0.22 * W0 * H0) quad = [tl, tr, br, bl];
   }
+  if (!quad) {
+    var pq = null;
+    try { pq = window.TQPageQuad(img, W0, H0); } catch (e) { pq = null; }
+    if (pq && pq.quad) { quad = pq.quad; info.quadSource = 'detected'; info.quadMeta = pq.meta; }
+  }
+  if (!quad) {
+    var ins = 0.03;
+    quad = [[W0 * ins, H0 * ins], [W0 * (1 - ins), H0 * ins], [W0 * (1 - ins), H0 * (1 - ins)], [W0 * ins, H0 * (1 - ins)]];
+    info.quadSource = 'inset';
+  }
+  if (!info.quadSource) info.quadSource = 'linefit';
   step(0.22);
 
   /* ---------- 3. perspective warp ---------- */
@@ -139,14 +252,19 @@ window.TQEnhance = function (img, onStep) {
         A = p1[0] - p0[0] + G * p1[0]; Bc = p3[0] - p0[0] + H * p3[0]; C = p0[0];
         D = p1[1] - p0[1] + G * p1[1]; E = p3[1] - p0[1] + H * p3[1]; F = p0[1];
       }
-      var dst = new Uint8ClampedArray(outW * outH * 4);
-      for (var oy = 0; oy < outH; oy++) {
-        var vv = (oy + 0.5) / outH;
-        for (var ox = 0; ox < outW; ox++) {
-          var uu = (ox + 0.5) / outW;
+      /* هامش أبيض حوالين المنطقة عشان خطوط الجدول الطرفية ما تبقاش على حد الصورة */
+      var pad = Math.round(Math.max(outW, outH) * 0.03);
+      var pw = outW + pad * 2, ph = outH + pad * 2;
+      var dst = new Uint8ClampedArray(pw * ph * 4);
+      for (var fi = 0; fi < dst.length; fi += 4) { dst[fi] = 255; dst[fi + 1] = 255; dst[fi + 2] = 255; dst[fi + 3] = 255; }
+      for (var oy = 0; oy < ph; oy++) {
+        var vv = (oy - pad + 0.5) / outH;
+        for (var ox = 0; ox < pw; ox++) {
+          var uu = (ox - pad + 0.5) / outW;
+          if (uu < 0 || uu >= 1 || vv < 0 || vv >= 1) continue;
           var dd = G * uu + H * vv + 1;
           var sxp = (A * uu + Bc * vv + C) / dd, syp = (D * uu + E * vv + F) / dd;
-          var di = (oy * outW + ox) * 4;
+          var di = (oy * pw + ox) * 4;
           if (sxp < 0 || syp < 0 || sxp >= W0 - 1 || syp >= H0 - 1) { dst[di] = 255; dst[di + 1] = 255; dst[di + 2] = 255; dst[di + 3] = 255; continue; }
           var x0 = sxp | 0, y0 = syp | 0, fx = sxp - x0, fy = syp - y0;
           var i00 = (y0 * W0 + x0) * 4, i10 = i00 + 4, i01 = i00 + W0 * 4, i11 = i01 + 4;
@@ -159,6 +277,7 @@ window.TQEnhance = function (img, onStep) {
         }
       }
       dstData = dst; info.warped = true;
+      outW = pw; outH = ph; info.warpPad = pad;
     }
   }
   step(0.45);
@@ -197,7 +316,7 @@ window.TQEnhance = function (img, onStep) {
   step(0.5);
 
   /* ---------- 3a. crop to the page band when no quad was accepted ---------- */
-  if (!info.warped && info.band && info.band[0] >= 0 && info.paperFrac > 0.12 && info.paperFrac < 0.92) {
+  if (!info.warped && info.band && info.band[0] >= 0 && info.paperFrac >= 0.78 && info.paperFrac < 0.97) {
     var kx = W0 / aw, ky = H0 / ah;
     var cxA = Math.max(0, Math.floor(info.band[2] * kx) - 2), cxB = Math.min(W0 - 1, Math.ceil(info.band[3] * kx) + 2);
     var cyA = Math.max(0, Math.floor(info.band[0] * ky) - 2), cyB = Math.min(H0 - 1, Math.ceil(info.band[1] * ky) + 2);
@@ -356,7 +475,9 @@ window.TQEnhance = function (img, onStep) {
       if (len > bestLen) { bestLen = len; bestI = i2; }
     }
     /* الرقم بيثبت الترتيب بس. لو أول الصفوف رقمها ما اتقراش، ده مش معناه إن الجدول يبدأ هناك */
-    if (bestLen >= 3 && bestI > 0 && bestI <= 2) { cut = bestI; usedRun = true; }
+    /* القطع صح بس لو الصف اللي قبله مش تلميذ — يعني الترقيم يبدأ بـ ١
+       عند الصف اللي هنقطعه. لو ١ نفسه ما اتقراش، منقطعش حد */
+    if (bestLen >= 3 && bestI > 0 && bestI <= 2 && nums2[bestI] === 1) { cut = bestI; usedRun = true; }
   }
   if (!usedRun) {
     while (cut < src.length && cut < 2) {
