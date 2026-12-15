@@ -114,6 +114,40 @@ async function handleFile(file) {
               window.__enh = enh2.info;
               parsedList[parsedList.length - 1] = await analyze(enh2.canvas, pct);
             }
+            /* محاولة تانية بعد تسوية الإضاءة (الصورة ÷ نسخة مموّهة): الصورة اللي فيها ظل
+               بترفض في المحاولة اللي فوق. الشرط نفسه ما اتغيّرش، والقبول مشروط بشبكة كاملة
+               وخطة هندسية ومجموعة شهر غير مشكوك فيها. */
+            if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqFlat) {
+              try {
+                var flat = window.__tqFlat(img0);
+                var enh3 = flat ? window.__tqCvEnhance(flat) : null;
+                if (enh3 && enh3.canvas) {
+                  var p3 = await analyze(enh3.canvas, pct);
+                  var inf3 = p3 && p3.plan && p3.plan.infer;
+                  if (structureOk(p3) && inf3 && !inf3.ambiguous && !inf3.monthMoved) {
+                    window.__enh = enh3.info;
+                    parsedList[parsedList.length - 1] = p3;
+                  }
+                }
+              } catch (e5) { console.warn('flat path', e5); }
+            }
+            /* محاولة تانية بعد تسوية الإضاءة: الصورة اللي فيها ظل بتترفض في المحاولة اللي فوق.
+               الشرط نفسه ما اتغيّرش — لو لسه مش مقروء، بترفض زي الأول. */
+            if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqFlat) {
+              try {
+                var flat = window.__tqFlat(img0);
+                var enh3 = flat ? window.__tqCvEnhance(flat) : null;
+                if (enh3 && enh3.canvas) {
+                  var p3 = await analyze(enh3.canvas, pct);
+                  var inf3 = p3 && p3.plan && p3.plan.infer;
+                  /* بنقبل قراية الظل بس لو الشبكة كاملة ومفيش شك في مجموعة الشهر */
+                  if (structureOk(p3) && !(inf3 && (inf3.ambiguous || inf3.monthMoved))) {
+                    window.__enh = enh3.info;
+                    parsedList[parsedList.length - 1] = p3;
+                  }
+                }
+              } catch (e5) { console.warn('flat path', e5); }
+            }
           }
         } catch (e4) { console.warn('opencv path', e4); }
       }
@@ -182,6 +216,22 @@ function applyParsed(parsedList, fromPdf) {
   var rows = rowsToModel(parsedRows, plan, savedNames);
   if (!rows.length) {
     showError('تعذّرت قراءة الكشف. جرّبي صورة أوضح: تصوير مباشر من أعلى الورقة، إضاءة جيدة، والورقة كاملة داخل الإطار.');
+    return;
+  }
+  /* فحص ذاتي: أي قيمة ظهرت من غير خطة هندسية وراها = الجدول يترفض.
+     ده أرخص تأمين ضد جدول شكله سليم وأرقامه متخمنة. */
+  var unbacked = 0;
+  if (!(plan && plan.infer)) {
+    rows.forEach(function (r) {
+      (r.weeks || []).forEach(function (w) { FIELDS.forEach(function (f) { if (w.values[f.key] != null) unbacked++; }); });
+      if (r.month && r.month.values) FIELDS.forEach(function (f) { if (r.month.values[f.key] != null) unbacked++; });
+    });
+  }
+  window.__tqUnbacked = unbacked;
+  if (unbacked > 0) {
+    state.rows = []; state.edited = {};
+    render();
+    showError('الجدول اللي اتقرا مش مبني على خطة أعمدة معروفة، فمش هعرض أرقام مش مضمونة. صوّري الورقة كاملة وجوا الإطار وجرّبي تاني.');
     return;
   }
   var totalCells = 0, unread = 0;
