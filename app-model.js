@@ -222,11 +222,8 @@ async function analyze(img, onStep) {
     if (medW && widest < medW * 1.25) nameIdx = cells.length - 1;
     var nums = [], cellHit = {};
     var plan0 = planColumns(cells.length, null);
-    var isWeekSum = function (ci) {
-      if (!plan0 || plan0.per !== 5 || !plan0.monthly) return false;
-      var pos = cells.length - 1 - ci;                  // موضع العمود من اليمين
-      return pos >= 2 && pos <= 21 && ((pos - 2) % 5) === 4;
-    };
+    /* بنقرا كل خانة؛ مفيش عمود بيتخطّى عشان الترتيب ما يزحلقش */
+    var isWeekSum = function (ci) { return false; };
     /* لما موديل الأرقام شغّال، هو اللي بيقرا كل خانة. tesseract مش بيلمس الأرقام خالص. */
     if (mode !== 'hand' && !libOk) {
     for (var ci = 0; ci < cells.length; ci++) {
@@ -743,4 +740,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-  }
+}
