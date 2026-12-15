@@ -99,23 +99,32 @@ function splitTwoGlyphs(sub, w, h) {
   }
   if (x1 < 0 || y1 < 0) return null;
   var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  if (bw < bh * 0.85) return null;
-  var minGap = Math.max(2, Math.round(bw * 0.07));
-  var gap = 0, cut = -1;
+  if (bw < bh * 0.45) return null;                 /* أضيق من إنه يشيل رقمين */
+  /* وديان عمودية: أعمدة مفيهاش حبر جوه حدود الحبر — الحد الفاصل بين رقمين */
+  var minGap = Math.max(2, Math.round(bw * 0.035));
+  var best = null, gapStart = -1;
   for (x = x0 + 1; x <= x1; x++) {
-    if (col[x] === 0) { gap++; continue; }
-    if (gap >= minGap) cut = x - Math.floor(gap / 2);
-    gap = 0;
+    var empty = (x <= x1 && col[x] === 0);
+    if (empty && gapStart < 0) gapStart = x;
+    if (!empty && gapStart >= 0) {
+      var gw = x - gapStart, cut = gapStart + Math.floor(gw / 2);
+      var lw = cut - x0, rw = x1 - cut + 1;
+      if (gw >= minGap && lw >= bw * 0.18 && rw >= bw * 0.18) {
+        var score = gw - Math.abs((x0 + x1) / 2 - cut) * 0.25;   /* أوسع وادي وأقربه للنص */
+        if (!best || score > best.score) best = { cut: cut, score: score };
+      }
+      gapStart = -1;
+    }
   }
-  if (cut < 0) return null;
-  var lw = cut - x0, rw = x1 - cut + 1;
-  if (lw < bw * 0.16 || rw < bw * 0.16) return null;
+  if (!best) return null;
+  var cut2 = best.cut;
+  var lw2 = cut2 - x0, rw2 = x1 - cut2 + 1;
   function part(px0, pw) {
     var out = new Uint8Array(pw * bh);
     for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < pw; xx++) out[yy * pw + xx] = sub[(y0 + yy) * w + (px0 + xx)];
     return { sub: out, w: pw, h: bh };
   }
-  return [part(x0, lw), part(cut, rw)];
+  return [part(x0, lw2), part(cut2, rw2)];
 }
 /* إحصاءات بقعة الحبر داخل الخانة: بتميّز الصفر الحقيقي عن نقطة عابرة أو أثر خط */
 function blobStats(sub, w, h) {
@@ -389,6 +398,15 @@ async function analyze(img, onStep) {
       /* في صف بخط الإيد: أرقام tesseract مش موثوقة، ناخد منها الواثق جدًا بس (≥٨٥) */
       if (!r.handRow || n.conf >= 85) byX[Math.round(n.x0)] = n;
     });
+    /* مرجع لارتفاع الرقم في الصف: بنقارن بيه حجم الصفر، عشان نقطة عابرة ما تتحسبش صفر */
+    var digitH = [];
+    (r.mreads || []).forEach(function (m) {
+      var bi = 0, bp = -1;
+      for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
+      if (!m.two && bi !== 0 && bp >= DIGIT_TH && m.blob && m.blob.ok) digitH.push(m.blob.bh);
+    });
+    digitH.sort(function (a, b) { return a - b; });
+    var refH = digitH.length >= 3 ? digitH[Math.floor(digitH.length / 2)] : 0;
     (r.mreads || []).forEach(function (m) {
       var bi = 0, bp = -1;
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
@@ -398,8 +416,11 @@ async function analyze(img, onStep) {
       }
       if (bp < DIGIT_TH) return;                       // مش متأكد → «؟» ومش داخل في أي متوسط
       var kx = Math.round(m.x0);
-      /* الصفر: بيتقبل كدرجة حقيقية بثقة أعلى + شكل حبر محتمل، وإلا يفضل «؟» */
-      if (bi === 0 && !(bp >= ZERO_PROB && zeroPlausible(m.blob))) { zeroDoubt = true; return; }
+      /* الصفر: ثقة أعلى + شكل حبر محتمل + حجم يقارن بأرقام الصف، وإلا يفضل «؟» */
+      if (bi === 0) {
+        var okZero = bp >= ZERO_PROB && zeroPlausible(m.blob) && (!refH || m.blob.bh >= 0.18 * refH);
+        if (!okZero) { zeroDoubt = true; return; }
+      }
       /* الموديل هو المرجع الوحيد في خانة الرقم: tesseract ما يزوّدش رقم ولا يلغي قراءة الموديل */
       byX[kx] = { v: bi, conf: Math.round(bp * 100), x0: m.x0, model: true };
     });
@@ -794,4 +815,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-              }
+      }
