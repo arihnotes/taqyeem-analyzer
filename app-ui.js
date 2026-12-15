@@ -114,6 +114,23 @@ async function handleFile(file) {
               window.__enh = enh2.info;
               parsedList[parsedList.length - 1] = await analyze(enh2.canvas, pct);
             }
+            /* محاولة تانية بعد تسوية الإضاءة: الصورة اللي فيها ظل بتترفض في المحاولة اللي فوق.
+               الشرط نفسه ما اتغيّرش — لو لسه مش مقروء، بترفض زي الأول. */
+            if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqFlat) {
+              try {
+                var flat = window.__tqFlat(img0);
+                var enh3 = flat ? window.__tqCvEnhance(flat) : null;
+                if (enh3 && enh3.canvas) {
+                  var p3 = await analyze(enh3.canvas, pct);
+                  var inf3 = p3 && p3.plan && p3.plan.infer;
+                  /* بنقبل قراية الظل بس لو الشبكة كاملة ومفيش شك في مجموعة الشهر */
+                  if (structureOk(p3) && !(inf3 && (inf3.ambiguous || inf3.monthMoved))) {
+                    window.__enh = enh3.info;
+                    parsedList[parsedList.length - 1] = p3;
+                  }
+                }
+              } catch (e5) { console.warn('flat path', e5); }
+            }
           }
         } catch (e4) { console.warn('opencv path', e4); }
       }
