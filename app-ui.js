@@ -35,6 +35,16 @@ function structureOk(pr) {
   var total = (plan.lead || 0) + (plan.monthly || 0) + (plan.per || 0) * (plan.weeks || 0) + 1;
   if (total !== ncols) return false;
   if ((plan.weeks || 0) < 2) return false;
+  /* الجدول الناقص أخطر من الرفض: صف ناقص = متوسط ناقص وهي مش هتلاحظ.
+     الورقة الكاملة ٢٧ عمود (٢٨ خط) و١١ صف (١٠ تلاميذ + الهيدر). */
+  if ((pr.vlines || 0) < 27 || (pr.bands || 0) < 11) return false;
+  /* عدد التلاميذ اللي طلعوا لازم يساوي عدد صفوف الأسماء اللي اتقرت فعلًا */
+  var nameRows = (pr.rows || []).filter(function (r) {
+    return !isHeaderName(r) && String(r.name || '').trim().length >= 2;
+  }).length;
+  var pupils = 0;
+  try { pupils = rowsToModel(pr.rows || [], plan, null).length; } catch (e) { pupils = 0; }
+  if (pupils < nameRows) return false;
   return true;
 }
 
@@ -640,4 +650,3 @@ window.__readUrl = async function (url) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
-
