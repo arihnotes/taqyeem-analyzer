@@ -247,7 +247,7 @@ async function analyze(img, onStep) {
   /* لو خطوط الجدول مش موجودة، مفيش فايدة نقرا خانات: نرجع فورًا عشان الرفض يظهر بسرعة */
   if (vxAll.length < 6 || bands.length < 3) {
     return { rows: [], header: { weeks: 0, monthly: false, numCol: false, text: '' }, plan: null,
-             bandH: 0, ncols: 0, width: cv.width, height: cv.height, bands: bands.length, vlines: vxAll.length,
+             bandH: 0, ncols: 0, width: cv.width, height: cv.height, bands: bands.length, vlines: vxAll.length, vspan: vxAll.length ? [vxAll[0], vxAll[vxAll.length - 1], cv.width] : null,
              arabicSeen: false, tplUsed: false, zeroDoubt: false, modelCells: 0, handRows: 0,
              script: 'arabic', mass: { ar: 0, en: 0 }, refuse: true };
   }
@@ -508,7 +508,7 @@ async function analyze(img, onStep) {
   if (bands.length) { var hs = bands.map(function (b) { return b.y1 - b.y0; }).sort(function (a, b) { return a - b; }); bandH = hs[Math.floor(hs.length / 2)]; }
   var ncolsTyp = 0;
   if (rows.length) { var ncs = rows.map(function (r) { return r.ncols || 0; }).sort(function (a, b) { return a - b; }); ncolsTyp = ncs[Math.floor(ncs.length / 2)]; }
-  return { rows: rows, header: hdr, plan: planColumns(ncolsTyp, hdr), bandH: bandH, ncols: ncolsTyp, width: w, height: cv.height, bands: bands.length, vlines: vxAll.length, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
+  return { rows: rows, header: hdr, plan: planColumns(ncolsTyp, hdr), bandH: bandH, ncols: ncolsTyp, width: w, height: cv.height, bands: bands.length, vlines: vxAll.length, vspan: vxAll.length ? [vxAll[0], vxAll[vxAll.length - 1], cv.width] : null, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
 }
 
 /* خطة الأعمدة: عدد أسابيع × عدد حقول الأسبوع، وهل فيه عمود رقم طالب أو مجموعة متوسط شهري */
@@ -530,6 +530,8 @@ function planColumns(ncols, hdr) {
     cands.push({ per: per, lead: lead, monthly: mN, weeks: wk, score: sc });
   }
   /* مجموعة المتوسط الشهري في ورقها خمس خانات زي مجموعة الأسبوع (صفي، منزلي، تقييم، سلوك، متوسط الأسبوع) */
+  /* ورقة ٢٨ عمود: المجموع الشهري خلية واحدة (مش خمس) — ١ + ١ + ٥×٥ + الاسم */
+  add(5, 1, 1, 16, 1); add(5, 0, 1, 14, 1);
   add(5, 1, 1, 14, 5); add(5, 0, 1, 12, 5);
   add(5, 1, 1, 8); add(5, 0, 1, 7); add(5, 0, 0, 6); add(5, 1, 0, 4);
   add(4, 1, 1, 4); add(4, 0, 1, 3); add(4, 0, 0, 5); add(4, 1, 0, 2);
@@ -598,12 +600,40 @@ function rowsToModel(parsed, plan, names) {
     var nT = src.length ? (src[0].nums || []).length : 0;
     plan = { per: (nT >= 10 && nT % 5 === 0) ? 5 : 4, lead: 0, monthly: 0, weeks: 0 };
   }
+  /* رقم الطالب في أي طرف؟ ده اللي بيحدد اتجاه خريطة الأعمدة */
+  function looksLikeNumberRun(vals) {
+    var got = vals.filter(function (v) { return v && v.v >= 1 && v.v <= 200 && v.conf >= 50; });
+    if (got.length < 3) return false;
+    var inc = 0;
+    for (var i2 = 1; i2 < got.length; i2++) if (got[i2].v > got[i2 - 1].v && got[i2].v - got[i2 - 1].v <= 2) inc++;
+    return inc >= Math.max(2, Math.floor(got.length * 0.6));
+  }
+  var sideInfo = null;
+  try {
+    var seqs = src.map(function (p) { return rowSeq(p); }).filter(function (x) { return x && x.length; });
+    if (seqs.length) {
+      var atFront = looksLikeNumberRun(seqs.map(function (x) { return x[0]; }));
+      var atEnd = looksLikeNumberRun(seqs.map(function (x) { return x[x.length - 1]; }));
+      if (atFront !== atEnd) sideInfo = { leadAtFront: atFront, leadAtEnd: atEnd };
+    }
+  } catch (e) { sideInfo = null; }
   return src.map(function (p, idx) {
     var seq = rowSeq(p);                              // يمين ← يسار على أعمدة الجدول
-    if (plan.monthly === 5) {
+    var writtenMonth = null;
+    if (sideInfo && sideInfo.leadAtFront) {
       /* ورقها: الاسم | المتوسط الشهري (٥) | الأسابيع | رقم — فالمتوسط جنب الاسم والرقم في الطرف التاني */
       seq = seq.slice(5);
       if (plan.lead) seq = seq.slice(0, Math.max(0, seq.length - 1));
+    } else if (sideInfo && sideInfo.leadAtEnd && plan.monthly === 5) {
+      /* ورقة ٢٧ عمود: المتوسط الشهري جنب الاسم ورقم في الطرف التاني */
+      seq = seq.slice(5);
+      seq = seq.slice(0, Math.max(0, seq.length - 1));
+    } else if (plan.monthly === 1) {
+      /* ورقة ٢٨ عمود: الأسابيع | المجموع الشهري (خلية) | رقم الطالب في الطرف الشمال */
+      var mCell = plan.lead ? seq[seq.length - 2] : seq[seq.length - 1];
+      if (mCell && mCell.conf >= 55 && mCell.v <= 25) writtenMonth = mCell.v;
+      var drop = 1 + (plan.lead ? 1 : 0);
+      seq = seq.slice(0, Math.max(0, seq.length - drop));
     } else {
       if (plan.lead) seq = seq.slice(1);              // عمود رقم الطالب
       if (plan.monthly) seq = seq.slice(0, Math.max(0, seq.length - plan.monthly));
@@ -614,8 +644,11 @@ function rowsToModel(parsed, plan, names) {
     for (var i = 0; i + per <= n; i += per) groups.push(seq.slice(i, i + per));
     if (!groups.length && n) groups.push(seq.slice(0, per));
 
+    var writtenWeeks = [];
     var weeks = groups.map(function (g) {
       var values = {}, flag = {};
+      var wCell = (per >= 5 && g[4] && g[4].conf >= 55 && g[4].v <= 25) ? g[4].v : null;
+      writtenWeeks.push(wCell);
       FIELDS.forEach(function (f, i) {
         var cell = g[i];
         if (!cell) { values[f.key] = null; flag[f.key] = true; return; }
@@ -647,6 +680,8 @@ function rowsToModel(parsed, plan, names) {
       nameConflict: conflict,
       nameMissing: !finalName || /^طالب\s/.test(finalName),
       weeks: weeks,
+      writtenWeeks: writtenWeeks,
+      writtenMonth: writtenMonth,
       review: !!sameAll && weeks.length > 0
     };
   });
@@ -716,8 +751,16 @@ function findBands(cv) {
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
     if (pg && pg.length > bands.length) bands = pg;
-  } else if (bands.length < 8 && pg && pg.length > bands.length) {
-    /* خطوط قليلة مش كفاية: الشبكة أدق */
+  } else if (pg && pg.length > bands.length && (bands.length < 3 || (function () {
+      /* الشبكة تحل محل الخطوط الحقيقية بس لو معظم الشرائط أطول من المتوسط بوضوح،
+         يعني فيه خطوط صفوف ما اتلقطتش. كشف قصير (٦ طلاب) كان بيتلغى لصالح شبكة
+         موحّدة وده كان بيزحلق كل الصفوف صف واحد. */
+      var hs = bands.map(function (b) { return b.y1 - b.y0; }).sort(function (a, b) { return a - b; });
+      var med = hs[Math.floor(hs.length / 2)] || 0;
+      if (!med) return false;
+      var tall = bands.filter(function (b) { return (b.y1 - b.y0) > 1.6 * med; }).length;
+      return tall >= Math.ceil(bands.length / 2);
+    })())) {
     bands = pg;
   }
   /* لو الخطوط المتلقطة كتير ومنتظمة، هي الأدق من الشبكة — الخط المطبوع حقيقة */
