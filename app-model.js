@@ -251,6 +251,16 @@ async function analyze(img, onStep) {
              arabicSeen: false, tplUsed: false, zeroDoubt: false, modelCells: 0, handRows: 0,
              script: 'arabic', mass: { ar: 0, en: 0 }, refuse: true };
   }
+  /* حارس مبكر: شبكة بعدد أعمدة مستحيل (شظية أو صورة مش كشف) تترفض قبل أي قراءة أسماء أو أرقام.
+     ده مش بيوسّع القبول: أي شبكة مش من أعمدة كشفها المعروف (٢٠ لـ ٤٠) بترفض زي الأول، بس أسرع. */
+  var ncol0 = vxAll.length - 1;
+  if (ncol0 < 20 || ncol0 > 40) {
+    return { rows: [], header: { weeks: 0, monthly: false, numCol: false, text: '' }, plan: null,
+             bandH: 0, ncols: ncol0, width: cv.width, height: cv.height, bands: bands.length, vlines: vxAll.length,
+             vspan: vxAll.length ? [vxAll[0], vxAll[vxAll.length - 1], cv.width] : null,
+             arabicSeen: false, tplUsed: false, zeroDoubt: false, modelCells: 0, handRows: 0,
+             script: 'arabic', mass: { ar: 0, en: 0 }, refuse: true, preGuard: true };
+  }
   var mode = state.scriptMode || 'auto';
   /* وضع «أرقام مطبوعة» بيقرأ بموديل الأرقام زي التلقائي: الموديل بيقرا المطبوع أدق بكتير من tesseract.
      لو الموديل مش متاح (أول تشغيل أو الملفات مش محفوظة) بيرجع لـ tesseract زي الأول. */
@@ -865,4 +875,4 @@ function bestDigit(res) {
 
 function isPdf(file) {
   return /application\/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
-}
+      }
