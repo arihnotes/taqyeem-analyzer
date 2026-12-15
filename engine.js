@@ -431,10 +431,22 @@ window.TQEnhance = function (img, onStep) {
   var GEO = { cv: null, y0: 0, y1: 0, vx: null, bands: null };
 
   /* الدوال دي بتتعرف في ملفات بتتحمّل بعد engine.js، فالتركيب لازم يتأجل */
+  /* حارس القطع: لو الجدول اللي اتلقط فيه عمود أعرض من ٨ أضعاف الوسيط،
+     يبقى ده مش عمود اسم — ده فراغ لأن خطوط كتير ما اتلقطتش.
+     الورقة الحقيقية: عمود الاسم ~٤ أضعاف، ورقم الطالب ~١.٥. */
+  function gridLooksWhole(widths) {
+    if (!widths || widths.length < 3) return false;
+    var sorted = widths.slice().sort(function (a, b) { return a - b; });
+    var medW = sorted[Math.floor(sorted.length / 2)];
+    if (!medW) return false;
+    return sorted[sorted.length - 1] <= 8 * medW;
+  }
+
   function installHooks() {
     try {
       if (!window.__tqHookV && typeof window.findVLines === 'function') {
         var origV = window.findVLines;
+        window.__tqOrigFindV = origV;
         window.__tqHookV = true;
         window.findVLines = function (cv, y0, y1) {
           var vx = origV.apply(null, arguments);
@@ -542,6 +554,9 @@ window.TQEnhance = function (img, onStep) {
     for (i = 0; i < n; i++) widths.push(vx[i + 1] - vx[i]);
     var medW = med(widths);
     if (!medW) return null;
+    /* شبكة مقطوعة = مفيش خطة، والرفض بيظهر بدل جدول غلط.
+       بنعلّم عليها عشان ما نرجعش للخطة الاحتياطية وتعدّي الحراسة. */
+    if (!gridLooksWhole(widths)) { GEO.cut = true; return null; }
     /* عمود الاسم: أعرض عمود بفارق واضح عن باقي الأعمدة */
     var nameIdx = 0;
     for (i = 1; i < n; i++) if (widths[i] > widths[nameIdx]) nameIdx = i;
@@ -571,6 +586,8 @@ window.TQEnhance = function (img, onStep) {
     for (i = 0; i < vx.length; i++) th.push(thickAt(dark, vx[i]));
     var medTh = med(th.filter(function (t) { return t > 0; }));
     var thickTh = medTh * 1.6;
+    /* سمك حرف الجدول: ورقها بيرسم الإطار أتخن من الخطوط الداخلية */
+    var edgeTh = { first: th[0] || 0, last: th[th.length - 1] || 0, med: medTh };
     var groups = [], cur = [lay.body[0]];
     for (i = 1; i < lay.body.length; i++) {
       var cellPrev = lay.body[i - 1], cellNow = lay.body[i];
@@ -629,6 +646,7 @@ window.TQEnhance = function (img, onStep) {
         ink: ink,
         ambiguous: ambiguous,
         thick: !!thickTh && medTh > 0,
+        edgeTh: edgeTh,
         per: lay.per,
         n: n
       }
@@ -664,8 +682,12 @@ window.TQEnhance = function (img, onStep) {
   }
 
   function planColumns(ncols, hdr) {
+    GEO.cut = false;
     var p = null;
     try { p = infer(ncols, hdr); } catch (e) { p = null; }
+    /* لو الهندسة متاحة ومقدرناش نستنتج الشكل، بنرفض. الخطة الاحتياطية
+       بالعدّ هي اللي كانت بتحوّل الجدول المقطوع لجدول شكله معقول. */
+    if (GEO.vx && GEO.vx.length >= 6) return p;
     return p || fallbackPlan(ncols, hdr);
   }
 
