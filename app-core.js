@@ -276,20 +276,6 @@ function colAvg(w, key) {
   });
   return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
 }
-/* اللي كتبته بإيدها vs اللي التطبيق حسبه: بنعرض الاتنين والفرق بيبان */
-function writtenMismatch(r, w) {
-  var wr = (r.writtenWeeks || [])[w];
-  if (wr == null) return false;
-  var c = weekTotal(r, w);
-  if (c == null) return false;
-  return Math.abs(wr - c) > 0.6;
-}
-function monthMismatch(r) {
-  if (r.writtenMonth == null) return false;
-  var c = monthAvg(r);
-  if (c == null) return false;
-  return Math.abs(r.writtenMonth - c) > 0.6;
-}
 function weekAvg(w) {
   var vals = [];
   state.rows.forEach(function (r) { var t = weekTotal(r, w); if (t != null) vals.push(t); });
@@ -349,11 +335,6 @@ function renderReview() {
   if (flaggedCount) msgs.push('فيه ' + flaggedCount + ' خانة رقمها مش مفهوم (عليها «؟») — مش داخلة في أي متوسط.');
   if (missingNames) msgs.push('فيه ' + missingNames + ' اسمًا غير مقروء.');
   if (reviewRows) msgs.push('فيه ' + reviewRows + ' صفًا جميع أرقامه متساوية — يلزم مراجعته.');
-  var mmRows = 0;
-  state.rows.forEach(function (r) {
-    if (monthMismatch(r) || (r.writtenWeeks || []).some(function (v, wi) { return writtenMismatch(r, wi); })) mmRows++;
-  });
-  if (mmRows) msgs.push('فيه ' + mmRows + ' صفًا المجموع المكتوب فيه مش مطابق للحساب — الاتنين معروضين، راجعي الصف.');
   if (state.tplHint) msgs.push('بعض الأرقام قُرئت بمطابقة الشكل — راجعيها.');
   if (state.zeroHint) msgs.push('بعض الخانات كان شكلها غير واضح فتُركت «؟» بدل تخمين الرقم.');
   if (state.arabicHint) msgs.push('الكشف فيه أرقام عربية (٠١٢٣) والتطبيق لم يقرأها بدقة — يلزم مراجعة الأرقام.');
@@ -431,15 +412,12 @@ function render() {
     var cells = '';
     for (var k2 = 0; k2 < nWeeks; k2++) {
       var t = weekTotal(r, k2);
-      var wm = writtenMismatch(r, k2);
-      cells += '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi>' +
-        (wm ? ' <span title="المكتوب في الورقة: ' + (r.writtenWeeks || [])[k2] + '" class="mm">⚠</span>' : '') + '</td>';
+      cells += '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td>';
     }
     var m = monthAvg(r);
     var ov = months.length ? overallFor(r, months, mN) : null;
     return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' +
-      '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b>' +
-        (monthMismatch(r) ? ' <span title="المكتوب في الورقة: ' + r.writtenMonth + '" class="mm">⚠</span>' : '') + '</td>' +
+      '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b></td>' +
       (months.length ? ('<td class="' + (ov == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(ov) + '</bdi></b></td>') : '') + cells + '</tr>';
   }).join('');
   var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>' + (months.length ? '<td class="big"><bdi>' + fmt(months.length ? (function(){var vs=[];rows.forEach(function(r){var v=overallFor(r,months,mN); if(v!=null) vs.push(v);}); return vs.length?vs.reduce(function(a,b){return a+b;},0)/vs.length:null;})() : null) + '</bdi></td>' : '');
@@ -737,8 +715,7 @@ function preprocess(img) {
       }
     }
     if (found && maxX > minX + 40 && maxY > minY + 40) {
-      /* هامش أكبر على الصور الكبيرة: خط الإطار الخارجي للجدول ما يبقاش على حد الصورة */
-      var pad = Math.max(12, Math.round(Math.max(maxX - minX, maxY - minY) * 0.012));
+      var pad = 12;
       box = { x0: Math.max(0, minX - pad), y0: Math.max(0, minY - pad), x1: Math.min(w0, maxX + pad), y1: Math.min(h0, maxY + pad) };
     }
   } catch (e) {}
@@ -918,16 +895,8 @@ function findBands(cv) {
     var fit = fitRowGrid(dark, h);
     if (fit && fit.length > bands.length) bands = fit;
     if (pg && pg.length > bands.length) bands = pg;
-  } else if (pg && pg.length > bands.length && (bands.length < 3 || (function () {
-      /* الشبكة تحل محل الخطوط الحقيقية بس لو معظم الشرائط أطول من المتوسط بوضوح،
-         يعني فيه خطوط صفوف ما اتلقطتش. كشف قصير (٦ طلاب) كان بيتلغى لصالح شبكة
-         موحّدة وده كان بيزحلق كل الصفوف صف واحد. */
-      var hs = bands.map(function (b) { return b.y1 - b.y0; }).sort(function (a, b) { return a - b; });
-      var med = hs[Math.floor(hs.length / 2)] || 0;
-      if (!med) return false;
-      var tall = bands.filter(function (b) { return (b.y1 - b.y0) > 1.6 * med; }).length;
-      return tall >= Math.ceil(bands.length / 2);
-    })())) {
+  } else if (bands.length < 8 && pg && pg.length > bands.length) {
+    /* خطوط قليلة مش كفاية: الشبكة أدق */
     bands = pg;
   }
   /* لو الخطوط المتلقطة كتير ومنتظمة، هي الأدق من الشبكة — الخط المطبوع حقيقة */
