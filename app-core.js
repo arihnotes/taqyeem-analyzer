@@ -300,7 +300,12 @@ function anyFlag() {
 }
 
 /* ---------- الرسم ---------- */
-function weekLabel(i) { return 'الأسبوع ' + (i + 1); }
+/* على كشفها: الأسبوع ١ جنب عمود «رقم» في أقصى الشمال، والأسبوع الأخير جنب المتوسط الشهري. */
+function weekLabel(i) {
+  var n = 1;
+  try { n = weekCount(); } catch (e) {}
+  return 'الأسبوع ' + (n - i);
+}
 function renderChips() {
   var n = weekCount();
   var el = $('#week-chips');
@@ -929,11 +934,14 @@ function monthDivisor() {
 }
 function overallFor(r, months, N) {
   var vals = [];
+  if (!months || months.length < N) return null;
   var nm = cleanName(r.name);
+  var seen = 0;
   (months || []).forEach(function (m) {
     var e = (m.rows || []).filter(function (x) { return x.name === nm; })[0];
-    if (e && e.v != null) vals.push(e.v);
+    if (e && e.v != null) { vals.push(e.v); seen++; }
   });
+  if (seen < months.length) return null;
   if (!vals.length) return null;
   var sum = vals.reduce(function (a, b) { return a + b; }, 0);
   return sum / N;
@@ -943,16 +951,32 @@ function renderMonths() {
   if (!list) return;
   var months = loadMonths(), N = monthDivisor();
   list.innerHTML = months.map(function (m, i) {
-    return '<span class="mchip">' + esc(m.label || ('شهر ' + (i + 1))) + ' · ' + (m.rows || []).length + ' طالب<button type="button" data-mi="' + i + '" title="حذف">×</button></span>';
+    var withWeeks = (m.rows || []).filter(function (x) { return x.weeks && x.weeks.length; }).length;
+    var tip = withWeeks ? ('فيه أسابيع ودرجات محفوظة لـ' + withWeeks + ' طالب') : 'متوسطات بس';
+    return '<span class="mchip" title="' + esc(tip) + '">' + esc(m.label || ('شهر ' + (i + 1))) + ' · ' + (m.rows || []).length + ' طالب<button type="button" data-mi="' + i + '" title="حذف">×</button></span>';
   }).join('');
-  if (info) info.textContent = months.length ? (months.length + ' شهر محفوظ، والمتوسط العام على ' + N) : 'مفيش شهور محفوظة';
+  if (info) {
+    if (!months.length) info.textContent = 'مفيش شهور محفوظة';
+    else if (months.length < N) info.textContent = months.length + ' شهر محفوظ من ' + N + ' — المتوسط العام «—» لحد ما تحفظي ' + N + ' شهور';
+    else info.textContent = months.length + ' شهر محفوظ، والمتوسط العام على ' + N;
+  }
 }
 function saveCurrentMonth() {
   var labEl = $('#mon-label');
   var months = loadMonths();
   var label = (labEl && labEl.value || '').trim() || ('شهر ' + (months.length + 1));
   var rows = [];
-  state.rows.forEach(function (r) { var v = monthAvg(r); if (v != null) rows.push({ name: cleanName(r.name), v: Math.round(v * 100) / 100 }); });
+  state.rows.forEach(function (r) {
+    var v = monthAvg(r);
+    if (v == null) return;
+    /* بنحفظ الأسابيع والدرجات نفسها مش المتوسط بس، عشان الشهر يبقى قابل للاسترجاع */
+    var weeks = [], cells = [];
+    for (var w = 0; w < r.weeks.length; w++) {
+      weeks.push(weekTotal(r, w));
+      cells.push(FIELDS.map(function (f) { var x = valOf(r, w, f.key); return (x == null ? null : x); }));
+    }
+    rows.push({ name: cleanName(r.name), v: Math.round(v * 100) / 100, weeks: weeks, cells: cells });
+  });
   if (!rows.length) return;
   months.push({ label: label, at: Date.now(), rows: rows });
   saveMonths(months);
