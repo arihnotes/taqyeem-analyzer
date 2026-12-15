@@ -1,3 +1,4 @@
+
 "use strict";
 var FIELDS = [
   { key: 'class',    label: 'صفي',    max: 5  },
@@ -397,7 +398,8 @@ function render() {
     FIELDS.map(function (f) { return '<td class="big"><bdi>' + fmt(colAvg(w, f.key)) + '</bdi></td>'; }).join('') +
     '<td class="big"><bdi>' + fmt(weekAvg(w)) + '</bdi></td></tr>';
 
-  var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>';
+  var months = loadMonths(), mN = monthDivisor();
+  var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>' + (months.length ? '<th>المتوسط العام<span>على ' + mN + '</span></th>' : '');
   for (var k = 0; k < nWeeks; k++) head += '<th>' + weekLabel(k) + '<span>من ٢٥</span></th>';
   head += '</tr>';
   $('#avg-head').innerHTML = head;
@@ -408,14 +410,17 @@ function render() {
       cells += '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td>';
     }
     var m = monthAvg(r);
+    var ov = months.length ? overallFor(r, months, mN) : null;
     return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' +
-      '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b></td>' + cells + '</tr>';
+      '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b></td>' +
+      (months.length ? ('<td class="' + (ov == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(ov) + '</bdi></b></td>') : '') + cells + '</tr>';
   }).join('');
-  var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>';
+  var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>' + (months.length ? '<td class="big"><bdi>' + fmt(months.length ? (function(){var vs=[];rows.forEach(function(r){var v=overallFor(r,months,mN); if(v!=null) vs.push(v);}); return vs.length?vs.reduce(function(a,b){return a+b;},0)/vs.length:null;})() : null) + '</bdi></td>' : '');
   for (var k3 = 0; k3 < nWeeks; k3++) foot += '<td class="big"><bdi>' + fmt(weekAvg(k3)) + '</bdi></td>';
   foot += '</tr>';
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
+  renderMonths();
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ rows: state.rows, edited: state.edited, week: state.week }));
   } catch (e) {}
@@ -908,4 +913,65 @@ function cropBand(cv, y0, y1, x0, x1, targetH) {
   c.imageSmoothingEnabled = true;
   c.drawImage(cv, x0, y0, w, h, 0, 0, out.width, out.height);
   return out;
-         }
+}
+
+
+/* ---------- حفظ الشهور والمتوسط العام على عدد شهور تختاره ---------- */
+var MON_KEY = 'sm.months.v1';
+function loadMonths() {
+  try { var a = JSON.parse(localStorage.getItem(MON_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function saveMonths(a) { try { localStorage.setItem(MON_KEY, JSON.stringify(a)); } catch (e) {} }
+function monthDivisor() {
+  var el = $('#mon-n');
+  var n = el ? parseInt(el.value, 10) : 1;
+  return (n >= 1 && n <= 12) ? n : 1;
+}
+function overallFor(r, months, N) {
+  var vals = [];
+  var nm = cleanName(r.name);
+  (months || []).forEach(function (m) {
+    var e = (m.rows || []).filter(function (x) { return x.name === nm; })[0];
+    if (e && e.v != null) vals.push(e.v);
+  });
+  if (!vals.length) return null;
+  var sum = vals.reduce(function (a, b) { return a + b; }, 0);
+  return sum / N;
+}
+function renderMonths() {
+  var list = $('#mon-list'), info = $('#mon-info');
+  if (!list) return;
+  var months = loadMonths(), N = monthDivisor();
+  list.innerHTML = months.map(function (m, i) {
+    return '<span class="mchip">' + esc(m.label || ('شهر ' + (i + 1))) + ' · ' + (m.rows || []).length + ' طالب<button type="button" data-mi="' + i + '" title="حذف">×</button></span>';
+  }).join('');
+  if (info) info.textContent = months.length ? (months.length + ' شهر محفوظ، والمتوسط العام على ' + N) : 'مفيش شهور محفوظة';
+}
+function saveCurrentMonth() {
+  var labEl = $('#mon-label');
+  var months = loadMonths();
+  var label = (labEl && labEl.value || '').trim() || ('شهر ' + (months.length + 1));
+  var rows = [];
+  state.rows.forEach(function (r) { var v = monthAvg(r); if (v != null) rows.push({ name: cleanName(r.name), v: Math.round(v * 100) / 100 }); });
+  if (!rows.length) return;
+  months.push({ label: label, at: Date.now(), rows: rows });
+  saveMonths(months);
+  if (labEl) labEl.value = '';
+  render();
+}
+function bindMonths() {
+  var b = $('#btn-save-month');
+  if (b) b.addEventListener('click', saveCurrentMonth);
+  var n = $('#mon-n');
+  if (n) n.addEventListener('input', function () { render(); });
+  var list = $('#mon-list');
+  if (list) list.addEventListener('click', function (e) {
+    var t = e.target && e.target.getAttribute ? e.target.getAttribute('data-mi') : null;
+    if (t == null) return;
+    var months = loadMonths(); months.splice(parseInt(t, 10), 1); saveMonths(months); render();
+  });
+  var lab = $('#mon-label');
+  if (lab) lab.addEventListener('keydown', function (e) { if (e.key === 'Enter') saveCurrentMonth(); });
+}
+if (document.readyState !== 'loading') bindMonths();
+else document.addEventListener('DOMContentLoaded', bindMonths);
