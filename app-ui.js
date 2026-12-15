@@ -87,6 +87,7 @@ async function handleFile(file) {
         return;
       }
       var iw = img.naturalWidth || img.width || 0;
+      var img0 = img;                     /* الأصل قبل أي تحسين، لمسار OpenCV */
       /* التحسين مبني وجاهز لكنه مقفول: بيرجّع أرقام غلط على الصور الضعيفة، فمش بيشتغل لحد ما يظبط */
       if (window.__useEnhance !== false && window.TQEnhance && iw) {
         try {
@@ -101,6 +102,21 @@ async function handleFile(file) {
         } catch (e3) { console.warn('enhance failed', e3); }
       }
       parsedList.push(await analyze(img, pct));
+      /* الجدول ما اتقراش: نجرّب قصّ الورقة بأربع زوايا بـ OpenCV مرة واحدة.
+         المسح الضوئي والـ PDF ما بيدفعوش التحميل ده لأنهم بيعدّوا من أول مرة. */
+      if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqCvEnhance) {
+        try {
+          showNote('بنجهّز قراءة الصور أول مرة — تحميل حوالي ١٠ ميجا، بيحصل مرة واحدة وبعدها بيتحفظ على الجهاز.');
+          var cvOk = window.__tqCvEnsure ? await window.__tqCvEnsure() : false;
+          if (cvOk) {
+            var enh2 = window.__tqCvEnhance(img0);
+            if (enh2 && enh2.canvas) {
+              window.__enh = enh2.info;
+              parsedList[parsedList.length - 1] = await analyze(enh2.canvas, pct);
+            }
+          }
+        } catch (e4) { console.warn('opencv path', e4); }
+      }
     }
     var badOne = null;
     for (var pi2 = 0; pi2 < parsedList.length; pi2++) { if (!structureOk(parsedList[pi2])) { badOne = parsedList[pi2]; break; } }

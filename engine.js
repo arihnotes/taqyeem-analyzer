@@ -454,6 +454,7 @@ window.TQEnhance = function (img, onStep) {
             /* بس المسح اللي على جسم الجدول كله، مش المسح الاحتياطي لشريط واحد */
             if (cv && (y1 - y0) > cv.height * 0.5) {
               GEO.cv = cv; GEO.y0 = y0; GEO.y1 = y1; GEO.vx = (vx || []).slice();
+              window.__tqGeoDbg = { set: true, n: GEO.vx.length, y0: y0, y1: y1, h: cv.height };
             }
           } catch (e) {}
           return vx;
@@ -475,6 +476,38 @@ window.TQEnhance = function (img, onStep) {
   setTimeout(installHooks, 60);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installHooks);
   setTimeout(installHooks, 600);
+
+
+  /* سطور النص جوه شريط: صفوف فيها حبر، متجمّعة ومفصولة بصفوف فاضية */
+  function textRuns(cv, y0, y1) {
+    try {
+      var w = cv.width, h = cv.height;
+      var ya = Math.max(0, Math.round(y0)), yb = Math.min(h, Math.round(y1));
+      var hh = yb - ya;
+      if (hh < 8) return [];
+      var d = cv.getContext('2d').getImageData(0, ya, w, hh).data;
+      var ink = new Array(hh);
+      for (var y = 0; y < hh; y++) {
+        var c = 0, base = y * w * 4;
+        for (var x = 0; x < w; x += 2) {
+          var i = base + x * 4;
+          if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 128) c++;
+        }
+        ink[y] = c / Math.ceil(w / 2);
+      }
+      var mx = 0;
+      for (var k = 0; k < hh; k++) if (ink[k] > mx) mx = ink[k];
+      if (mx <= 0) return [];
+      var thr = Math.max(0.004, mx * 0.12);
+      var runs = [], start = -1;
+      for (var y2 = 0; y2 < hh; y2++) {
+        if (ink[y2] >= thr) { if (start < 0) start = y2; }
+        else if (start >= 0) { if (y2 - start >= 6) runs.push([ya + start, ya + y2]); start = -1; }
+      }
+      if (start >= 0 && hh - start >= 6) runs.push([ya + start, ya + hh]);
+      return runs;
+    } catch (e) { return []; }
+  }
 
   function med(a) {
     var b = a.slice().sort(function (x, y) { return x - y; });
@@ -521,6 +554,21 @@ window.TQEnhance = function (img, onStep) {
     var y0, y1;
     if (bands && bands.length >= 2) {
       y0 = bands[0].y0; y1 = bands[0].y1;
+      /* لو شريط الرأس دمج عنوان الكشف وصف عناوين المجموعات وصف أسماء الخانات،
+         بنقسمه لسطور النص بتاعته وناخد سطر عناوين المجموعات بس، وإلا عنوان
+         الكشف الكبير اللي في النص بيكسب في مسابقة الحبر */
+      var rowHs = [];
+      for (var bi = 1; bi < bands.length; bi++) rowHs.push(bands[bi].y1 - bands[bi].y0);
+      var rowH = med(rowHs);
+      if (rowH && (y1 - y0) > 1.3 * rowH) {
+        var runs = textRuns(cv, y0, y1);
+        if (runs.length >= 2) {
+          var pick = runs.length >= 3 ? runs[1] : runs[runs.length - 1];
+          y0 = pick[0]; y1 = pick[1];
+        } else if (runs.length === 1) {
+          y0 = runs[0][0]; y1 = runs[0][1];
+        }
+      }
       /* لو أول شريطين قصيرين (عنوان + خانات) ناخد الأول بس */
     } else {
       y0 = Math.round(GEO.y0); y1 = Math.round(GEO.y0 + h * 0.10);
@@ -618,10 +666,10 @@ window.TQEnhance = function (img, onStep) {
     if (order.length >= 2 && inkMax > 0) {
       if (inkMax >= 1.25 * Math.max(1, order[1].v)) {
         monthlyIdx = order[0].k;                       /* عنوان أطول بوضوح = مجموعة الشهر */
-      } else if (inkMax < 1.06 * Math.max(1, order[1].v)) {
-        monthlyIdx = -1;                               /* العناوين كلها زي بعضها: مفيش مجموعة شهر */
       } else {
-        monthlyIdx = order[0].k;                       /* مش واضح: ناخد الأعلى حبرًا ونسأل */
+        /* مش واضح من الحبر: بناخد الطرف البعيد عن الاسم (ورقها الحالي) ونسأل،
+           بدل ما نخمّن الأعلى حبرًا لأن عنوان الكشف الكبير بيغيّر النتيجة */
+        monthlyIdx = nameRight ? 0 : spans.length - 1;
         ambiguous = true;
       }
     } else {
@@ -684,9 +732,10 @@ window.TQEnhance = function (img, onStep) {
   function planColumns(ncols, hdr) {
     GEO.cut = false;
     var p = null;
-    try { p = infer(ncols, hdr); } catch (e) { p = null; }
+    try { p = infer(ncols, hdr); } catch (e) { p = null; window.__tqInferErr = String(e && e.message || e); }
     /* لو الهندسة متاحة ومقدرناش نستنتج الشكل، بنرفض. الخطة الاحتياطية
        بالعدّ هي اللي كانت بتحوّل الجدول المقطوع لجدول شكله معقول. */
+    window.__tqPlanDbg = { geo: !!(GEO.vx && GEO.vx.length), cut: GEO.cut, p: !!p, hook: !!window.__tqHookV };
     if (GEO.vx && GEO.vx.length >= 6) return p;
     return p || fallbackPlan(ncols, hdr);
   }
@@ -721,10 +770,14 @@ window.TQEnhance = function (img, onStep) {
       if (bestLen >= 3 && bestI > 0 && bestI <= 2) { cut = bestI; usedRun = true; }
     }
     if (!usedRun) {
-      while (cut < src.length && cut < 2) {
+      /* صف الرأس في الصورة المصوّرة بيطلع تلات شرائط (عنوان مجموعات + خانات + سطر)،
+         وصف التلميذ اللي اسمه مش مقروء ما يتشالش لو فيه أرقام اتقرت */
+      while (cut < src.length && cut < 4) {
         var p0 = src[cut];
         var bh = p0.band ? (p0.band.y1 - p0.band.y0) : 0;
-        if ((medH && bh > medH * 1.25) || isHeaderName(p0)) cut++; else break;
+        var tall = !!(medH && bh > medH * 1.25);
+        var noVals = !p0.colOf || Object.keys(p0.colOf).length === 0;
+        if (tall || (isHeaderName(p0) && noVals)) cut++; else break;
       }
     }
     if (src.length - cut > 0) src = src.slice(cut);
@@ -852,9 +905,83 @@ window.TQEnhance = function (img, onStep) {
     } catch (e) { return null; }
   }
 
+
+  /* ===== مسار OpenCV للصور: تحميل مرة واحدة عند أول صورة، وقصّ الورقة بأربع زوايا ===== */
+  function cvLoad() {
+    if (window.cv && window.cv.Mat) return Promise.resolve(true);
+    if (window.__tqCvP) return window.__tqCvP;
+    window.__tqCvP = new Promise(function (res) {
+      try {
+        var s = document.createElement('script');
+        s.src = 'https://docs.opencv.org/4.10.0/opencv.js';
+        s.onload = function () {
+          var n = 0;
+          var iv = setInterval(function () {
+            if (window.cv && window.cv.Mat) { clearInterval(iv); res(true); }
+            else if (++n > 900) { clearInterval(iv); res(false); }
+          }, 100);
+        };
+        s.onerror = function () { res(false); };
+        document.head.appendChild(s);
+      } catch (e) { res(false); }
+    });
+    return window.__tqCvP;
+  }
+
+  function cvWarp(img) {
+    try {
+      if (!(window.cv && window.cv.Mat)) return null;
+      var cv = window.cv;
+      var W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
+      if (!W0 || !H0) return null;
+      var sc = Math.min(1, 1600 / Math.max(W0, H0));
+      var w = Math.round(W0 * sc), h = Math.round(H0 * sc);
+      var c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
+      c0.getContext('2d').drawImage(img, 0, 0, w, h);
+      var src = cv.imread(c0), gray = new cv.Mat(), blur = new cv.Mat(), edges = new cv.Mat();
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+      cv.Canny(blur, edges, 50, 150);
+      var conts = new cv.MatVector(), hier = new cv.Mat();
+      cv.findContours(edges, conts, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+      var best = null, bestA = 0;
+      for (var i = 0; i < conts.size(); i++) { var c = conts.get(i); var a = cv.contourArea(c); if (a > bestA) { bestA = a; best = c; } }
+      var quad = null;
+      if (best) {
+        var peri = cv.arcLength(best, true), ap = new cv.Mat();
+        cv.approxPolyDP(best, ap, 0.02 * peri, true);
+        if (ap.rows === 4) { quad = []; for (var k = 0; k < 4; k++) quad.push([ap.data32S[k * 2], ap.data32S[k * 2 + 1]]); }
+        ap.delete();
+      }
+      src.delete(); gray.delete(); blur.delete(); edges.delete(); conts.delete(); hier.delete();
+      if (!quad) return null;
+      var s2 = quad.slice().sort(function (a, b) { return (a[0] + a[1]) - (b[0] + b[1]); });
+      var tl = s2[0], br = s2[3];
+      var s3 = quad.slice().sort(function (a, b) { return (a[0] - a[1]) - (b[0] - b[1]); });
+      var tr = s3[3], bl = s3[0];
+      var W = Math.round(Math.max(Math.hypot(tr[0] - tl[0], tr[1] - tl[1]), Math.hypot(br[0] - bl[0], br[1] - bl[1])));
+      var H = Math.round(Math.max(Math.hypot(bl[0] - tl[0], bl[1] - tl[1]), Math.hypot(br[0] - tr[0], br[1] - tr[1])));
+      if (!(W > 200 && H > 150)) return null;
+      var s4 = cv.imread(c0);
+      var st = cv.matFromArray(4, 1, cv.CV_32FC2, [tl[0], tl[1], tr[0], tr[1], br[0], br[1], bl[0], bl[1]]);
+      var dt = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+      var M = cv.getPerspectiveTransform(st, dt), dst = new cv.Mat();
+      cv.warpPerspective(s4, dst, M, new cv.Size(W, H), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255, 255, 255, 255));
+      var g2 = new cv.Mat(); cv.cvtColor(dst, g2, cv.COLOR_RGBA2GRAY);
+      var b2 = new cv.Mat(); cv.GaussianBlur(g2, b2, new cv.Size(0, 0), 3);
+      var sh = new cv.Mat(); cv.addWeighted(g2, 1.9, b2, -0.9, 0, sh);
+      var rg = new cv.Mat(); cv.cvtColor(sh, rg, cv.COLOR_GRAY2RGBA);
+      var outC = document.createElement('canvas'); outC.width = W; outC.height = H;
+      cv.imshow(outC, rg);
+      s4.delete(); st.delete(); dt.delete(); M.delete(); dst.delete(); g2.delete(); b2.delete(); sh.delete(); rg.delete();
+      return { canvas: outC, info: { srcW: W0, srcH: H0, warped: true, angle: 0, scale: Math.round((W / W0) * 100) / 100, outW: W, outH: H, quadSource: 'opencv' } };
+    } catch (e) { return null; }
+  }
+
   function apply() {
     installHooks();
     try { window.__tqRebuildPlan = rebuildPlan; } catch (e) {}
+    try { window.__tqCvEnsure = cvLoad; window.__tqCvEnhance = cvWarp; } catch (e) {}
     try { window.planColumns = planColumns; window.rowsToModel = rowsToModel; window.__taqyeemInfer = true; } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
