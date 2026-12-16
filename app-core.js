@@ -3,8 +3,8 @@
 var FIELDS = [
   { key: 'class',    label: 'صفي',    max: 5  },
   { key: 'home',     label: 'منزلي',  max: 5  },
-  { key: 'assess',   label: 'تقييم',  max: 10 },
-  { key: 'behavior', label: 'سلوك',   max: 5  }
+  { key: 'assess',   label: 'تقييمات',  max: 10 },
+  { key: 'behavior', label: 'سلوك ومواظبة',   max: 5  }
 ];
 var WMAX = 25;
 var lastPrep = { w: 0, h: 0, lowRes: false };
@@ -319,7 +319,7 @@ function anyFlag() {
 function weekLabel(i) {
   var n = 1;
   try { n = weekCount(); } catch (e) {}
-  return 'الأسبوع ' + (n - i);
+  return 'الأسبوع ' + (i + 1);
 }
 function renderChips() {
   var n = weekCount();
@@ -449,6 +449,7 @@ function render() {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ rows: state.rows, edited: state.edited, week: state.week }));
   } catch (e) {}
+  if (window.TQStore) window.TQStore.save();
 }
 
 /* ---------- قائمة الخانات التي تحتاج كتابة ---------- */
@@ -472,48 +473,42 @@ else document.addEventListener('DOMContentLoaded', bindTypingList);
 function openKeypad(rowIdx, weekIdx, key) {
   var row = state.rows[rowIdx];
   if (!row) return;
-  state.kp = { row: rowIdx, week: weekIdx, key: key, buf: '' };
+  state.kp = { row: rowIdx, week: weekIdx, key: key };
   var f = FIELDS.filter(function (x) { return x.key === key; })[0] || { label: '', max: 10 };
   $('#kp-where').innerHTML = '<bdi dir="rtl">' + esc(cleanName(row.name)) + '</bdi> · ' + weekLabel(weekIdx) + ' · ' + f.label;
-  $('#kp-cur').textContent = 'من ' + f.max;
-  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '10', 'مسح', 'تم'];
+  /* ضغطة واحدة = الخانة تتملي. أزرار ٠ لحد أقصى العمود، ومفيش كيبورد ولا كتابة. */
+  var keys = [];
+  for (var v = 0; v <= f.max; v++) keys.push(v);
+  var cur = null;
+  try { var wk0 = weekOf(row, weekIdx); cur = wk0 && wk0.values ? wk0.values[key] : null; } catch (e) {}
+  $('#kp-cur').textContent = 'اضغطي الرقم (من ' + f.max + ')' + (cur != null ? ' — الحالي ' + cur : '');
   $('#kp-grid').innerHTML = keys.map(function (k) {
-    var cls = 'kp-key' + (k === 'تم' ? ' ok' : (k === 'مسح' || k === '10' ? ' fn' : ''));
-    return '<button class="' + cls + '" type="button" data-k="' + k + '">' + k + '</button>';
-  }).join('');
+    return '<button class="kp-key' + (k === f.max ? ' fn' : '') + (k === cur ? ' ok' : '') + '" type="button" data-k="' + k + '">' + k + '</button>';
+  }).join('') + '<button class="kp-key fn" type="button" data-k="إلغاء">إلغاء</button>';
   $('#kp').hidden = false;
-  paintKp();
-}
-function paintKp() {
-  if (!state.kp) return;
-  $('#kp-cur').textContent = state.kp.buf ? ('الرقم: ' + state.kp.buf) : ('من ' + (FIELDS.filter(function (x) { return x.key === state.kp.key; })[0] || {}).max);
 }
 function closeKeypad() { state.kp = null; $('#kp').hidden = true; }
+function setCell(rowIdx, weekIdx, key, v) {
+  var row = state.rows[rowIdx];
+  if (!row) return;
+  var wk = weekOf(row, weekIdx);
+  if (!wk) return;
+  state.edited[row.id + ':' + weekIdx + ':' + key] = (v == null ? null : v);
+  wk.values[key] = (v == null ? null : v);
+  wk.flag[key] = false;
+}
 function kpPress(k) {
   if (!state.kp) return;
+  if (k === 'إلغاء') { closeKeypad(); return; }
   var f = FIELDS.filter(function (x) { return x.key === state.kp.key; })[0] || { max: 10 };
-  if (k === 'مسح') { state.kp.buf = ''; paintKp(); return; }
-  if (k === 'تم') {
-    var v = state.kp.buf === '' ? null : Math.max(0, Math.min(f.max, parseInt(state.kp.buf, 10)));
-    var row = state.rows[state.kp.row];
-    if (row) {
-      var wk = weekOf(row, state.kp.week);
-      state.edited[row.id + ':' + state.kp.week + ':' + state.kp.key] = (v == null ? null : v);
-      if (v == null) { wk.values[state.kp.key] = null; wk.flag[state.kp.key] = false; }
-      else { wk.values[state.kp.key] = v; wk.flag[state.kp.key] = false; }
-    }
-    closeKeypad();
-    render();
-    return;
-  }
-  var next = state.kp.buf + k;
-  if (next.length > 2) next = k;
-  if (parseInt(next, 10) > f.max) next = k;
-  if (parseInt(next, 10) > f.max) next = '';
-  state.kp.buf = next;
-  paintKp();
+  var v = parseInt(k, 10);
+  if (isNaN(v)) return;
+  v = Math.max(0, Math.min(f.max, v));
+  setCell(state.kp.row, state.kp.week, state.kp.key, v);
+  closeKeypad();
+  render();               /* الخانة تخرج من القايمة والمجموع يتحدث فورًا */
+  if (window.TQStore) window.TQStore.save(true);
 }
-
 
 /* ---------- مطابقة القوالب للأرقام العربية ---------- */
 var __tpl = null;

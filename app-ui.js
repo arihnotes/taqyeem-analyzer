@@ -69,7 +69,10 @@ async function handleFile(file) {
   $('#pct').textContent = '0%';
   $('#table-card').hidden = true;
   $('#btn-cam-primary').disabled = true;
-  var pct = function (p) { $('#pct').textContent = Math.round(p * 100) + '%'; };
+  var pct = function (p, done, total) {
+    $('#pct').textContent = Math.round(p * 100) + '%';
+    var sub = $('#pct-sub'); if (sub) sub.textContent = (total && done != null) ? ('بيقرأ الصف ' + Math.min(done, total) + ' من ' + total) : (window.__phase || '');
+  };
   try {
     var parsedList = [];
     if (pdf) {
@@ -80,6 +83,7 @@ async function handleFile(file) {
       }
     } else {
       var img;
+      if (window.TQStore) window.TQStore.setPhoto(file);
       try { img = await loadImage(file); }
       catch (e2) {
         $('#reading').hidden = true; $('#btn-cam-primary').disabled = false;
@@ -101,7 +105,29 @@ async function handleFile(file) {
           }
         } catch (e3) { console.warn('enhance failed', e3); }
       }
-      parsedList.push(await analyze(img, pct));
+      /* مسح ضوئي أولًا: معاينة القص (أربع نقط تتحرك) ← قص + تقويم الخطوط ← قراءة. لو ما نفعش نرجع للصورة الأصلية زي ما كان */
+      var scanned = null;
+      if (window.TQScan && window.TQScanPreview && !window.__noScan) {
+        try {
+          $('#reading').hidden = true;
+          var pv = await window.TQScanPreview(img0);
+          $('#reading').hidden = false; $('#pct').textContent = '0%';
+          if (pv && pv.cancel) { $('#reading').hidden = true; $('#btn-cam-primary').disabled = false; return; }
+          if (pv && pv.quad) {
+            window.__phase = 'بنقص الورقة ونعدّل الخطوط…'; $('#pct-sub').textContent = window.__phase;
+            await new Promise(function (r) { setTimeout(r, 30); });
+            var I = window.TQScanInternals, qd = pv.quad;
+            try { qd = I.refineQuad(pv.full, pv.quad, 3, { delta: 0.03 }).quad; } catch (e7) {}
+            var sres = window.TQScanFromQuad(pv.full, qd, window.__scanOpts || {});
+            if (sres && sres.canvas) {
+              window.__phase = 'بنقرا الأرقام…';
+              var ps = await analyze(sres.canvas, pct);
+              if (structureOk(ps)) { scanned = ps; window.__scanInfo = sres.info; }
+            }
+          }
+        } catch (e6) { console.warn('scan failed', e6); $('#reading').hidden = false; }
+      }
+      parsedList.push(scanned || await analyze(img, pct));
       /* الجدول ما اتقراش: نجرّب قصّ الورقة بأربع زوايا بـ OpenCV مرة واحدة.
          المسح الضوئي والـ PDF ما بيدفعوش التحميل ده لأنهم بيعدّوا من أول مرة. */
       if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqCvEnhance) {
@@ -313,6 +339,8 @@ function bind() {
     if (!confirm('هل تريدين مسح القراءة الحالية والبدء من جديد؟')) return;
     state.rows = []; state.edited = {};
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    if (window.TQStore) window.TQStore.clear();
+    var rb0 = $('#restore-bar'); if (rb0) rb0.hidden = true;
     render();
     $('#err').hidden = true;
   });
@@ -350,11 +378,28 @@ function bind() {
         state.edited = p.edited || {};
         state.week = p.week || 0;
         render();
+        showRestore(null);
       } else {
         localStorage.removeItem(LS_KEY);
       }
     }
   } catch (e) {}
+  /* نسخة تانية محفوظة في IndexedDB (فيها الصورة كمان): لو localStorage فاضي نرجّع منها، ولو موجود نكمّل بالصورة بس */
+  if (window.TQStore) window.TQStore.load().then(function (rec) {
+    if (!rec || !Array.isArray(rec.rows) || !rec.rows.length) return;
+    if (!state.rows.length && rec.rows.every(function (r) { return Array.isArray(r.weeks); })) {
+      state.rows = rec.rows; state.edited = rec.edited || {}; state.week = rec.week || 0; render();
+    }
+    if (state.rows.length) { if (rec.photo) window.TQStore.setPhoto(rec.photo); showRestore(rec.photo); }
+  });
+  var rn = $('#restore-new');
+  if (rn) rn.addEventListener('click', function () { var b = $('#btn-fix-all'); if (b) b.click(); });
+}
+function showRestore(photo) {
+  var bar = $('#restore-bar'); if (!bar || !state.rows.length) return;
+  bar.hidden = false;
+  var im = $('#restore-img');
+  if (im) { if (photo) { try { im.src = URL.createObjectURL(photo); im.hidden = false; } catch (e) { im.hidden = true; } } else if (!im.src) im.hidden = true; }
 }
 document.addEventListener('DOMContentLoaded', bind);
 
