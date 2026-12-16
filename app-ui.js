@@ -344,6 +344,7 @@ function bind() {
     showNote(lines.length ? ('حفظت ' + lines.length + ' اسم. الأسماء دي هتظهر مكان أسماء الكشف.') : 'مسحت قائمة الأسماء.');
   });
   $('#btn-cam-primary').addEventListener('click', openCamera);
+  var bScan = $('#btn-scan'); if (bScan) bScan.addEventListener('click', openCamera);
   $('#btn-gallery').addEventListener('click', function () { $('#file-gallery').click(); });
   $('#retry-cam').addEventListener('click', function () { $('#retry-cam').hidden = true; openCamera(); });
   $('#cam-shot').addEventListener('click', shootPhoto);

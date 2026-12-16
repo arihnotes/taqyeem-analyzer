@@ -474,7 +474,8 @@ async function analyze(img, onStep) {
       if (bp < DIGIT_TH && !force) {
         /* صوت تالت: قوالب خط القلم من كشوفها (لو الموديل العام مش متأكد) */
         try {
-          if (window.TQWriter && m.glyph) {
+          /* قوالب خط القلم بتشتغل بس على جهاز فيه معايرة القلم: جهاز جديد = الموديل العام بس، صفر تحيّز */
+          if (window.TQWriter && m.glyph && window.TQCalib && window.TQCalib.has()) {
             var wr = window.TQWriter.classify(m.glyph, bi);
             if (wr && wr.v >= 0 && wr.v <= 9) { byX[Math.round(m.x0)] = { v: wr.v, conf: Math.round(Math.min(99, wr.sim * 100)), x0: m.x0, model: true, writer: true }; return; }
           }

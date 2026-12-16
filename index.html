@@ -46,6 +46,10 @@
 #cal-view .scan-actions #cal-next { background: #2f7d74; color: #fff; font-weight: 700; }
 #cal-open { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #2f7d74; background: #fff; color: #2f7d74; }
 #settings-row { display: flex; justify-content: flex-end; margin: 8px 0 0; }
+#btn-scan { width: 100%; margin: 6px 0 2px; }
+.scan-btn { background: linear-gradient(135deg, var(--primary), var(--primary-strong)); color: #fff; border: 0; border-radius: 14px; padding: 14px 16px; font: inherit; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.scan-btn svg { width: 22px; height: 22px; fill: currentColor; }
+.scan-hint { font-size: 13px; color: #4a5c58; margin: 2px 4px 10px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -57,6 +61,11 @@
   <div id="settings-row"><button id="cal-open" type="button">عدّل أرقامي (معايرة القلم)</button></div>
   <div id="restore-bar" hidden><img id="restore-img" alt=""><span id="restore-txt">رجّعنا شغلك اللي كان مفتوح.</span><button id="restore-new" type="button">ابدأ من جديد</button></div>
   <p class="empty-hint" id="empty-hint">جدول الأسماء والمتوسطات يظهر هنا تلقائيًا بعد رفع صورة الكشف.</p>
+  <button id="btn-scan" class="up scan-btn" type="button">
+    <svg viewBox="0 0 24 24"><path d="M3 7h2V5h2V3H3v4Zm16-4h-4v2h2v2h2V3ZM3 17v4h4v-2H5v-2H3Zm18 0h-2v2h-2v2h4v-4ZM6 11h12v2H6v-2Z"/></svg>
+    امسحي الورقة (مسح ضوئي)
+  </button>
+  <p class="scan-hint">بيفتح الكاميرا من جوه الصفحة، بيلقط حدود الورقة، بيعدّل الميل والمنظور، وبعد كده بيقرا.</p>
   <div class="pick-row">
     <button id="btn-cam-primary" class="up" type="button">
       <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm8 3.2A3.3 3.3 0 1 0 12 17.8a3.3 3.3 0 0 0 0-6.6Z"/></svg>
