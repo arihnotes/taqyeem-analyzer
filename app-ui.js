@@ -307,7 +307,17 @@ function applyParsed(parsedList, fromPdf) {
   try { updateShapeBar(plan, parsedRows); } catch (e) { console.warn('shape bar', e); }
   var wk = 0;
   rows.forEach(function (r) { if (r.weeks.length > wk) wk = r.weeks.length; });
-  showNote('اتقرأ ' + rows.length + ' صف' + (wk ? ' و' + wk + ' أسبوع' : '') + (fromPdf ? ' من ملف PDF' : '') + (state.handMode ? ' — الأرقام بخط الإيد اتقرت على جهازك' : '') + '. المتوسطات ظاهرة تحت' + (flaggedCells().length ? '، والخانات التي عليها «؟» تحتاج إلى مراجعة.' : '.'));
+  var noteTxt = 'اتقرأ ' + rows.length + ' صف' + (wk ? ' و' + wk + ' أسبوع' : '') + (fromPdf ? ' من ملف PDF' : '') + (state.handMode ? ' — الأرقام بخط الإيد اتقرت على جهازك' : '') + '. المتوسطات ظاهرة تحت' + (flaggedCells().length ? '، والخانات التي عليها «؟» تحتاج إلى مراجعة.' : '.');
+  /* تحقق من عدد الصفوف: صف ناقص معناه طالب متوسطه مش هيظهر — لازم تبان مش تتفوت */
+  var nm = [];
+  try { nm = loadNames(); } catch (e) { nm = []; }
+  var gapMsg = '';
+  if (nm.length && rows.length !== nm.length) {
+    gapMsg = '⚠️ في صف ناقص: اتقرأ ' + rows.length + ' صف وقائمة الأسماء فيها ' + nm.length + ' اسم. الجدول اللي تحت ناقص — راجعيه أو ارفعي صورة أوضح قبل ما تعتمدي المتوسطات.';
+  } else if (p0.bands && rows.length < p0.bands - 2) {
+    gapMsg = '⚠️ في صف ناقص: عدد خطوط الجدول ' + p0.bands + ' والصفوف اللي اتقرت ' + rows.length + '. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
+  }
+  if (gapMsg) showError(gapMsg + ' ' + noteTxt); else showNote(noteTxt);
 }
 function loadImage(file) {
   return new Promise(function (resolve, reject) {
