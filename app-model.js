@@ -457,17 +457,28 @@ async function analyze(img, onStep) {
       /* أزواج بتتلخبط في خط الإيد (٥/٦، ٧/٩، ٤/٩، ٣/٨، ٠/٦): لو التاني قريب والثقة مش عالية جدًا،
          الخانة تفضل «؟» — ممنوع رقم غلط. */
       var CONFUSED = { 0: [6], 1: [7], 3: [8], 4: [9], 5: [6], 6: [5, 0], 7: [1, 9], 8: [3], 9: [4, 7] };
-      var guard = false;
+      var guard = false, force = false;
       if (CONFUSED[bi]) {
         var b2p = -1, b2i = -1;
         for (var i3 = 0; i3 < 10; i3++) { if (i3 === bi) continue; if (m.probs[base + i3] > b2p) { b2p = m.probs[base + i3]; b2i = i3; } }
-        if (CONFUSED[bi].indexOf(b2i) >= 0 && bp < 0.95) { guard = true; bp = 0; }
+        /* ٨ و٩ بتيجي من الموديل بثقة متوسطة (٠٫٦٥–٠٫٨٩) والتاني بعيد جدًا: نقبلها بقاعدة مقيسة
+           على كشفها (٤ خانات كانت بتترفض وهي صح). باقي الأزواج تفضل على ٠٫٩٥ لأن ٥/٦ بتتلخبط بثقة عالية. */
+        var loose = (bi === 8 || bi === 9) && bp >= 0.65 && b2p <= 0.12;
+        if (loose) force = true;
+        else if (CONFUSED[bi].indexOf(b2i) >= 0 && bp < 0.95) { guard = true; bp = 0; }
       }
       if (m.two && m.two.conf >= DIGIT_TH) {           // خانة فيها رقمين: ١٠ أو ٢٥
         var tv = m.two.a * 10 + m.two.b;
         if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
       }
-      if (bp < DIGIT_TH) {
+      if (bp < DIGIT_TH && !force) {
+        /* صوت تالت: قوالب خط القلم من كشوفها (لو الموديل العام مش متأكد) */
+        try {
+          if (window.TQWriter && m.glyph) {
+            var wr = window.TQWriter.classify(m.glyph, bi);
+            if (wr && wr.v >= 0 && wr.v <= 9) { byX[Math.round(m.x0)] = { v: wr.v, conf: Math.round(Math.min(99, wr.sim * 100)), x0: m.x0, model: true, writer: true }; return; }
+          }
+        } catch (ew) {}
         /* قبل الرفض: الخانة بتتقارن بأرقام القلم اللي اتكتبت في المعايرة (لو موجودة) */
         try {
           if (window.TQCalib && m.glyph) {
