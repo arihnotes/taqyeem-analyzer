@@ -253,6 +253,7 @@ function weekTotal(row, w) {
   }
   return sum;
 }
+/* متوسط الشهر بس لما كل أسابيع الكشف كاملة (كل خانة فيها رقم). أي أسبوع فاضي أو ناقص = «—». */
 function monthAvg(row) {
   var vals = [];
   for (var w = 0; w < row.weeks.length; w++) {
@@ -302,8 +303,8 @@ function classMonthAvg() {
 }
 function fmt(n) {
   if (n == null || isNaN(n)) return '—';
-  var r = Math.round(n * 10) / 10;
-  return (r % 1 === 0) ? String(r) : r.toFixed(1);
+  /* مفيش كسور: تقريب لأقرب رقم صحيح، ٢٠٫٢٥ ← ٢٠ و٢٠٫٥ ← ٢١ */
+  return String(Math.round(n));
 }
 function anyFlag() {
   return state.rows.some(function (r) {
@@ -418,13 +419,12 @@ function render() {
     return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' + cells +
       '<td class="' + (t == null ? 'none' : 'avg') + '"><bdi>' + fmt(t) + '</bdi></td></tr>';
   }).join('');
-  $('#tfoot').innerHTML = '<tr><td class="n" dir="rtl"><bdi>متوسط العمود</bdi></td>' +
-    FIELDS.map(function (f) { return '<td class="big"><bdi>' + fmt(colAvg(w, f.key)) + '</bdi></td>'; }).join('') +
-    '<td class="big"><bdi>' + fmt(weekAvg(w)) + '</bdi></td></tr>';
+  $('#tfoot').innerHTML = '';
 
-  var months = [], mN = 1;
-  var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>' + (months.length ? '<th>المتوسط العام<span>على ' + mN + '</span></th>' : '');
-  for (var k = 0; k < nWeeks; k++) head += '<th>' + weekLabel(k) + '<span>من ٢٥</span></th>';
+  var months = selectedMonths();
+  if (months.length < 2) months = [];
+  var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>' + (months.length ? '<th>متوسط الشهور المختارة<span>' + months.length + ' شهور</span></th>' : '');
+  for (var k = 0; k < nWeeks; k++) head += '<th>مجموع ' + weekLabel(k) + '<span>من ٢٥</span></th>';
   head += '</tr>';
   $('#avg-head').innerHTML = head;
   $('#avg-body').innerHTML = rows.map(function (r) {
@@ -436,18 +436,15 @@ function render() {
         (wm ? ' <span title="المكتوب في الورقة: ' + (r.writtenWeeks || [])[k2] + '" class="mm">⚠</span>' : '') + '</td>';
     }
     var m = monthAvg(r);
-    var ov = months.length ? overallFor(r, months, mN) : null;
+    var ov = months.length ? chosenFor(r, months) : null;
     return '<tr><td class="n" dir="rtl"><bdi>' + esc(cleanName(r.name)) + '</bdi>' + (r.nameConflict ? ' <span title="الاسم المطبوع مختلف عن القائمة">⚠</span>' : '') + '</td>' +
       '<td class="' + (m == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(m) + '</bdi></b>' +
         (monthMismatch(r) ? ' <span title="المكتوب في الورقة: ' + r.writtenMonth + '" class="mm">⚠</span>' : '') + '</td>' +
       (months.length ? ('<td class="' + (ov == null ? 'none' : 'avg') + '"><b><bdi>' + fmt(ov) + '</bdi></b></td>') : '') + cells + '</tr>';
   }).join('');
-  var foot = '<tr><td class="n" dir="rtl"><bdi>متوسط الفصل</bdi></td><td class="big"><bdi>' + fmt(classMonthAvg()) + '</bdi></td>' + (months.length ? '<td class="big"><bdi>' + fmt(months.length ? (function(){var vs=[];rows.forEach(function(r){var v=overallFor(r,months,mN); if(v!=null) vs.push(v);}); return vs.length?vs.reduce(function(a,b){return a+b;},0)/vs.length:null;})() : null) + '</bdi></td>' : '');
-  for (var k3 = 0; k3 < nWeeks; k3++) foot += '<td class="big"><bdi>' + fmt(weekAvg(k3)) + '</bdi></td>';
-  foot += '</tr>';
+  var foot = '';
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
-  var ml = $('#mon-line'); if (ml) ml.textContent = 'متوسط الشهر: ' + fmt(classMonthAvg());
   renderMonths();
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ rows: state.rows, edited: state.edited, week: state.week }));
@@ -1003,19 +1000,25 @@ function monthClassAvg(m) {
   var vs = (m.rows || []).map(function (x) { return x.v; }).filter(function (v) { return v != null; });
   return vs.length ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null;
 }
+function selectedMonths() { var s = loadSel(); return loadMonths().filter(function (m) { return s.indexOf(String(m.at)) >= 0; }); }
+function chosenFor(r, months) {
+  if (!months || months.length < 2) return null;
+  var sum = 0;
+  for (var i = 0; i < months.length; i++) {
+    var e = findInMonth(months[i], r.name);
+    if (!e || e.v == null) return null;
+    sum += Math.round(e.v);
+  }
+  return sum / months.length;
+}
 function renderMonths() {
-  var list = $('#mon-list'), line = $('#mon-sel-line');
+  var list = $('#mon-list');
   if (!list) return;
   var months = loadMonths(), sel = loadSel();
   list.innerHTML = months.map(function (m, i) {
     return '<div class="mrow"><label><input type="checkbox" data-ms="' + i + '"' + (sel.indexOf(String(m.at)) >= 0 ? ' checked' : '') + '> ' + esc(m.label || ('شهر ' + (i + 1))) + '</label>' +
-      '<span>متوسطه <bdi><b>' + fmt(monthClassAvg(m)) + '</b></bdi></span><button type="button" data-mi="' + i + '" title="حذف">×</button></div>';
+      '<button type="button" data-mi="' + i + '" title="حذف">×</button></div>';
   }).join('');
-  if (line) {
-    var chosen = months.filter(function (m) { return sel.indexOf(String(m.at)) >= 0; });
-    var vs = chosen.map(monthClassAvg), ok = chosen.length && vs.every(function (v) { return v != null; });
-    line.textContent = months.length ? ('متوسط الشهور المختارة: ' + (ok ? fmt(vs.reduce(function (a, b) { return a + b; }, 0) / vs.length) : '—')) : '';
-  }
 }
 function saveCurrentMonth() {
   var labEl = $('#mon-label');
@@ -1051,7 +1054,7 @@ function bindMonths() {
     if (el.getAttribute('data-ms') != null) {
       var ms0 = loadMonths(), ids = [];
       ms0.forEach(function (m, i) { var cb = list.querySelector('[data-ms="' + i + '"]'); if (cb && cb.checked) ids.push(String(m.at)); });
-      saveSel(ids); renderMonths(); return;
+      saveSel(ids); render(); return;
     }
     if (t == null) return;
     var months = loadMonths(), gone = months[parseInt(t, 10)];
