@@ -467,7 +467,12 @@ async function analyze(img, onStep) {
         if (loose) force = true;
         else if (CONFUSED[bi].indexOf(b2i) >= 0 && bp < 0.95) { guard = true; bp = 0; }
       }
-      if (m.two && m.two.conf >= DIGIT_TH) {           // خانة فيها رقمين: ١٠ أو ٢٥
+      /* خانة فيها رقمين (١٠ أو ٢٥): لازم عرض الحبر يشهد إن فيه رقمين فعلًا.
+         رقم واحد عرضه تقريبًا زي ارتفاعه؛ من غير الشرط ده خانة «٤» ممكن تتقري «٤٠».
+         لو مفيش مرجع ارتفاع للصف، بنقارن بارتفاع الحبر في الخانة نفسها. */
+      var refFor2 = refH || (m.blob && m.blob.ok ? m.blob.bh : 0);
+      var wideEnough = !!(m.blob && m.blob.ok && refFor2 && m.blob.bw >= 1.25 * refFor2);
+      if (m.two && m.two.conf >= DIGIT_TH && wideEnough) {  // خانة فيها رقمين: ١٠ أو ٢٥
         var tv = m.two.a * 10 + m.two.b;
         if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
       }

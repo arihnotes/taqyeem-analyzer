@@ -1,8 +1,9 @@
 /* مساعد المعلم — تخزين مؤقت: الشبكة أولًا مع نسخة محفوظة للعمل بدون نت */
-const CACHE = 'sm-v4';
+const CACHE = 'sm-v6';
 const ASSETS = [
-  './', './index.html', './manifest.webmanifest',
-  './icon.svg', './icon-192.png', './icon-512.png'
+  './', './index.html', './app.css', './scanner.js', './scan-ui.js', './calib.js',
+  './writer.js', './engine.js', './app-core.js', './app-model.js', './app-ui.js',
+  './writer-templates.json', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -19,6 +20,10 @@ self.addEventListener('activate', (e) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'skip-waiting') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (e) => {
