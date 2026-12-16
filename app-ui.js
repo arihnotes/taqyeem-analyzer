@@ -54,7 +54,9 @@ function structureOk(pr) {
   }).length;
   var pupils = 0;
   try { pupils = rowsToModel(pr.rows || [], plan, null).length; } catch (e) { pupils = 0; }
-  if (pupils < nameRows) return false;
+  /* صف الرأس التاني أحيانًا بيتقرأ كأنه اسم، فيبقى فيه صف زيادة في العدّ:
+     نسمح بصف واحد بس فرق، وباقي الفحوص (خطوط الشبكة والخطة والعرض) زي ما هي */
+  if (pupils + 1 < nameRows) return false;
   return true;
 }
 
@@ -69,7 +71,10 @@ async function handleFile(file) {
   $('#pct').textContent = '0%';
   $('#table-card').hidden = true;
   $('#btn-cam-primary').disabled = true;
-  var pct = function (p) { $('#pct').textContent = Math.round(p * 100) + '%'; };
+  var pct = function (p, done, total) {
+    $('#pct').textContent = Math.round(p * 100) + '%';
+    var sub = $('#pct-sub'); if (sub) sub.textContent = (total && done != null) ? ('بيقرأ الصف ' + Math.min(done, total) + ' من ' + total) : (window.__phase || '');
+  };
   try {
     var parsedList = [];
     if (pdf) {
@@ -80,6 +85,7 @@ async function handleFile(file) {
       }
     } else {
       var img;
+      if (window.TQStore) window.TQStore.setPhoto(file);
       try { img = await loadImage(file); }
       catch (e2) {
         $('#reading').hidden = true; $('#btn-cam-primary').disabled = false;
@@ -101,7 +107,51 @@ async function handleFile(file) {
           }
         } catch (e3) { console.warn('enhance failed', e3); }
       }
-      parsedList.push(await analyze(img, pct));
+      /* مسح ضوئي أولًا: معاينة القص (أربع نقط تتحرك) ← قص + تقويم الخطوط ← قراءة. لو ما نفعش نرجع للصورة الأصلية زي ما كان */
+      var scanned = null;
+      if (window.TQScan && window.TQScanPreview && !window.__noScan) {
+        try {
+          $('#reading').hidden = true;
+          var pv = await window.TQScanPreview(img0);
+          $('#reading').hidden = false; $('#pct').textContent = '0%';
+          if (pv && pv.cancel) { $('#reading').hidden = true; $('#btn-cam-primary').disabled = false; return; }
+          if (pv && pv.quad) {
+            window.__phase = 'بنقص الورقة ونعدّل الخطوط…'; $('#pct-sub').textContent = window.__phase;
+            await new Promise(function (r) { setTimeout(r, 30); });
+            /* نفس استدعاء المحرك بالحرف: TQScan(img) هو اللي بيدي ٨٧/١٠٠.
+               لو هي حرّكت النقط بنفسها، بنستخدم زواياها هي. */
+            var sres = pv.moved ? window.TQScanFromQuad(pv.full, pv.quad, window.__scanOpts || {})
+                                : window.TQScan(img0, window.__scanOpts || {});
+            if (sres && sres.canvas) {
+              window.__phase = 'بنقرا الأرقام…';
+              var ps = await analyze(sres.canvas, pct);
+              if (structureOk(ps)) { scanned = ps; window.__scanInfo = sres.info; }
+              else {
+                /* تحسين التباين بيقوّي خطوط الشبكة ففحص البنية بيرفض: نتحقق من البنية على نسخة
+                   من غير التحسين، والأرقام تفضل من النسخة المحسّنة (٨٧ صح) */
+                try {
+                  var qd2 = sres.info && sres.info.quad ? sres.info.quad : pv.quad;
+                  var sres2 = window.TQScanFromQuad(pv.full, qd2, { look: false });
+                  if (sres2 && sres2.canvas) {
+                    var ps2 = await analyze(sres2.canvas, pct);
+                    var merged = ps;
+                    merged.plan = ps2.plan; merged.vlines = ps2.vlines; merged.vspan = ps2.vspan;
+                    merged.ncols = ps2.ncols; merged.header = ps2.header;
+                    window.__dbg = { ok1: structureOk(ps), n1: ps && ps.ncols, v1: ps && ps.vlines, rows1: ps && (ps.rows || []).length, plan1: ps && ps.plan && { w: ps.plan.weeks, per: ps.plan.per, lead: ps.plan.lead, mon: ps.plan.monthly },
+                      ok2: structureOk(ps2), n2: ps2 && ps2.ncols, v2: ps2 && ps2.vlines, rows2: ps2 && (ps2.rows || []).length, plan2: ps2 && ps2.plan && { w: ps2.plan.weeks, per: ps2.plan.per, lead: ps2.plan.lead, mon: ps2.plan.monthly },
+                      okm: structureOk(merged), vm: merged.vlines, nm: merged.ncols, rowsm: (merged.rows || []).length,
+                      vspan1: ps && ps.vspan, vspan2: ps2 && ps2.vspan,
+                      nameRows2: (ps2.rows || []).filter(function (r) { return !isHeaderName(r) && String(r.name || '').trim().length >= 2; }).length,
+                      pupils2: (function () { try { return rowsToModel(ps2.rows || [], ps2.plan, null).length; } catch (e) { return -1; } })() };
+                    if (structureOk(merged)) { scanned = merged; window.__scanInfo = sres.info; }
+                  }
+                } catch (e8) { console.warn('scan structure retry', e8); }
+              }
+            }
+          }
+        } catch (e6) { console.warn('scan failed', e6); $('#reading').hidden = false; }
+      }
+      parsedList.push(scanned || await analyze(img, pct));
       /* الجدول ما اتقراش: نجرّب قصّ الورقة بأربع زوايا بـ OpenCV مرة واحدة.
          المسح الضوئي والـ PDF ما بيدفعوش التحميل ده لأنهم بيعدّوا من أول مرة. */
       if (!structureOk(parsedList[parsedList.length - 1]) && window.__tqCvEnhance) {
@@ -313,6 +363,8 @@ function bind() {
     if (!confirm('هل تريدين مسح القراءة الحالية والبدء من جديد؟')) return;
     state.rows = []; state.edited = {};
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    if (window.TQStore) window.TQStore.clear();
+    var rb0 = $('#restore-bar'); if (rb0) rb0.hidden = true;
     render();
     $('#err').hidden = true;
   });
@@ -350,11 +402,28 @@ function bind() {
         state.edited = p.edited || {};
         state.week = p.week || 0;
         render();
+        showRestore(null);
       } else {
         localStorage.removeItem(LS_KEY);
       }
     }
   } catch (e) {}
+  /* نسخة تانية محفوظة في IndexedDB (فيها الصورة كمان): لو localStorage فاضي نرجّع منها، ولو موجود نكمّل بالصورة بس */
+  if (window.TQStore) window.TQStore.load().then(function (rec) {
+    if (!rec || !Array.isArray(rec.rows) || !rec.rows.length) return;
+    if (!state.rows.length && rec.rows.every(function (r) { return Array.isArray(r.weeks); })) {
+      state.rows = rec.rows; state.edited = rec.edited || {}; state.week = rec.week || 0; render();
+    }
+    if (state.rows.length) { if (rec.photo) window.TQStore.setPhoto(rec.photo); showRestore(rec.photo); }
+  });
+  var rn = $('#restore-new');
+  if (rn) rn.addEventListener('click', function () { var b = $('#btn-fix-all'); if (b) b.click(); });
+}
+function showRestore(photo) {
+  var bar = $('#restore-bar'); if (!bar || !state.rows.length) return;
+  bar.hidden = false;
+  var im = $('#restore-img');
+  if (im) { if (photo) { try { im.src = URL.createObjectURL(photo); im.hidden = false; } catch (e) { im.hidden = true; } } else if (!im.src) im.hidden = true; }
 }
 document.addEventListener('DOMContentLoaded', bind);
 

@@ -18,7 +18,7 @@
       var maxW = Math.min(window.innerWidth - 16, 760), maxH = Math.round(window.innerHeight * 0.68);
       var s = Math.min(maxW / full.width, maxH / full.height);
       cv.width = Math.round(full.width * s); cv.height = Math.round(full.height * s);
-      var quad = null, drag = -1;
+      var quad = null, drag = -1, dragged = false;
       function draw() {
         ctx.drawImage(full, 0, 0, cv.width, cv.height);
         if (!quad) return;
@@ -34,12 +34,12 @@
         quad.forEach(function (q, i) { var d = Math.hypot(q[0] - p[0], q[1] - p[1]) * s; if (d < bd) { bd = d; best = i; } });
         if (bd < 60) { drag = best; try { cv.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); }
       }
-      function move(e) { if (drag < 0) return; var p = pos(e); quad[drag] = [Math.max(0, Math.min(full.width, p[0])), Math.max(0, Math.min(full.height, p[1]))]; draw(); e.preventDefault(); }
+      function move(e) { if (drag < 0) return; dragged = true; var p = pos(e); quad[drag] = [Math.max(0, Math.min(full.width, p[0])), Math.max(0, Math.min(full.height, p[1]))]; draw(); e.preventDefault(); }
       function up() { drag = -1; }
       cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       var bRead = $('#scan-go'), bCancel = $('#scan-cancel'), bAuto = $('#scan-auto'), bSkip = $('#scan-skip');
       function cleanup() { cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); bRead.onclick = bCancel.onclick = bAuto.onclick = bSkip.onclick = null; }
-      bRead.onclick = function () { if (quad) done({ quad: quad, full: full, moved: true }); };
+      bRead.onclick = function () { if (quad) done({ quad: quad, full: full, moved: dragged }); };
       bCancel.onclick = function () { done({ cancel: true }); };
       bSkip.onclick = function () { done(null); };
       function auto() {

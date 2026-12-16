@@ -216,9 +216,35 @@ function modelCellRead(gray, gw, cell, band, padF) {
       }
     }
   } catch (e) {}
-  return { probs: probs, two: two, blob: blobStats(sub, cw, ch) };
+  return { probs: probs, two: two, blob: blobStats(sub, cw, ch), glyph: Array.from(nz.data) };
 }
 
+/* خانة فاضية فعلًا (مفيش حبر جوه الإطار) مش «؟»: الأسبوع اللي لسه ما اتكتبش مش المفروض يطلب مراجعة ولا يتقرأ منه رقم من حرف خط الجدول. */
+function markBlankCells(cv, r) {
+  if (!r || !r.band || !r.cells || !r.colOf) return;
+  var y0 = Math.max(0, Math.round(r.band.y0)), y1 = Math.min(cv.height, Math.round(r.band.y1)), hh = y1 - y0;
+  if (hh < 10) return;
+  var cw = cv.width, d = cv.getContext('2d').getImageData(0, y0, cw, hh).data, blanks = {};
+  for (var i = 0; i < r.cells.length; i++) {
+    if (i === r.nameIdx) continue;
+    var c = r.cells[i], wd = c.x1 - c.x0;
+    if (wd < 12) continue;
+    var ix = Math.max(5, Math.round(wd * 0.2)), iy = Math.max(4, Math.round(hh * 0.2));
+    var xa = Math.max(0, c.x0 + ix), xb = Math.min(cw, c.x1 - ix), ya = iy, yb = hh - iy, tot = 0, hist = new Array(256).fill(0);
+    for (var y = ya; y < yb; y++) for (var x = xa; x < xb; x++) { var q = (y * cw + x) * 4; hist[Math.round((d[q] + d[q + 1] + d[q + 2]) / 3)]++; tot++; }
+    /* حبر = أغمق من ورق الخانة نفسها بفرق واضح (الرصاص الفاتح كمان يتعد حبر، مش بس الغامق) */
+    var acc = 0, med = 255; for (var h2 = 0; h2 < 256; h2++) { acc += hist[h2]; if (acc >= tot / 2) { med = h2; break; } }
+    var cut = Math.min(140, med - 35), ink = 0; for (var h3 = 0; h3 < 256 && h3 < cut; h3++) ink += hist[h3];
+    if (tot > 0 && ink / tot < 0.008) blanks[i] = true;
+  }
+  var keys = Object.keys(blanks);
+  if (!keys.length) return;
+  r.nums = (r.nums || []).filter(function (n) {
+    for (var k = 0; k < r.cells.length; k++) if (blanks[k] && n.x0 >= r.cells[k].x0 - 2 && n.x0 < r.cells[k].x1) return false;
+    return true;
+  });
+  keys.forEach(function (k) { r.colOf[k] = { blank: true, v: null, conf: 100 }; });
+}
 async function analyze(img, onStep) {
   var cv = preprocess(img);
   var bands = findBands(cv);
@@ -275,7 +301,7 @@ async function analyze(img, onStep) {
   var zeroDoubt = false;
   var total = bands.length + 1;
   var done = 0;
-  var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total)); };
+  var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total), done, bands.length); };
   for (var i = 0; i < bands.length; i++) {
     var b = bands[i];
     var vx = vxAll.length >= 3 ? vxAll : findVLines(cv, b.y0, b.y1);
@@ -389,7 +415,7 @@ async function analyze(img, onStep) {
         if (mw === nameIdx) continue;
         if (isWeekSum(mw)) continue;
         var mr = modelCellRead(gray, w, cells[mw], b);   // الموديل بيُسأل عن كل خانة رقم
-        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs, two: mr.two, blob: mr.blob }); modelCellsTotal++; }
+        if (mr) { mreads.push({ x0: cells[mw].x0, probs: mr.probs, two: mr.two, blob: mr.blob, glyph: mr.glyph }); modelCellsTotal++; }
       }
       if (handRow) handRows++;
     }
@@ -428,11 +454,28 @@ async function analyze(img, onStep) {
     (r.mreads || []).forEach(function (m) {
       var bi = 0, bp = -1;
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
+      /* أزواج بتتلخبط في خط الإيد (٥/٦، ٧/٩، ٤/٩، ٣/٨، ٠/٦): لو التاني قريب والثقة مش عالية جدًا،
+         الخانة تفضل «؟» — ممنوع رقم غلط. */
+      var CONFUSED = { 0: [6], 1: [7], 3: [8], 4: [9], 5: [6], 6: [5, 0], 7: [1, 9], 8: [3], 9: [4, 7] };
+      var guard = false;
+      if (CONFUSED[bi]) {
+        var b2p = -1, b2i = -1;
+        for (var i3 = 0; i3 < 10; i3++) { if (i3 === bi) continue; if (m.probs[base + i3] > b2p) { b2p = m.probs[base + i3]; b2i = i3; } }
+        if (CONFUSED[bi].indexOf(b2i) >= 0 && bp < 0.95) { guard = true; bp = 0; }
+      }
       if (m.two && m.two.conf >= DIGIT_TH) {           // خانة فيها رقمين: ١٠ أو ٢٥
         var tv = m.two.a * 10 + m.two.b;
         if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
       }
       if (bp < DIGIT_TH) {
+        /* قبل الرفض: الخانة بتتقارن بأرقام القلم اللي اتكتبت في المعايرة (لو موجودة) */
+        try {
+          if (window.TQCalib && m.glyph) {
+            var tc = window.TQCalib.classify(m.glyph, base);
+            if (tc && tc.v >= 0 && tc.v <= 9) { byX[Math.round(m.x0)] = { v: tc.v, conf: tc.conf, x0: m.x0, model: true, calib: true }; return; }
+          }
+        } catch (ec) {}
+        if (guard) return;          /* زوج متلخبط: مفيش تأكيد بقصّ تاني — تفضل «؟» */
         /* مش متأكد: قراءة تانية بقصّ مختلف، والقبول بس لو القراءتين اتفقتا على نفس الرقم */
         var acc = null;
         try {
@@ -493,6 +536,7 @@ async function analyze(img, onStep) {
       }
     });
     r.colOf = colOf;
+    try { markBlankCells(cv, r); } catch (eb) {}
     delete r.mreads;
   });
   /* خانة سابها الموديل فاضية في كشف لاتيني: قراءة tesseract لاتينية واحدة بثقة عالية بس */
@@ -583,7 +627,7 @@ function rowSeq(p) {
     for (var i = ncols - 1; i >= 0; i--) {
       if (i === nameIdx) continue;
       var c = p.colOf[i];
-      seq.push(c ? { v: c.v, conf: c.conf } : null);
+      seq.push(c ? (c.blank ? { v: null, conf: 100, blank: true } : { v: c.v, conf: c.conf }) : null);
     }
     return seq;
   }
@@ -668,7 +712,7 @@ function rowsToModel(parsed, plan, names) {
     } else if (plan.monthly === 1) {
       /* ورقة ٢٨ عمود: الأسابيع | المجموع الشهري (خلية) | رقم الطالب في الطرف الشمال */
       var mCell = plan.lead ? seq[seq.length - 2] : seq[seq.length - 1];
-      if (mCell && mCell.conf >= 55 && mCell.v <= 25) writtenMonth = mCell.v;
+      if (mCell && !mCell.blank && mCell.conf >= 55 && mCell.v != null && mCell.v <= 25) writtenMonth = mCell.v;
       var drop = 1 + (plan.lead ? 1 : 0);
       seq = seq.slice(0, Math.max(0, seq.length - drop));
     } else {
@@ -684,14 +728,18 @@ function rowsToModel(parsed, plan, names) {
     var writtenWeeks = [];
     var weeks = groups.map(function (g) {
       var values = {}, flag = {};
-      var wCell = (per >= 5 && g[4] && g[4].conf >= 55 && g[4].v <= 25) ? g[4].v : null;
+      var wCell = (per >= 5 && g[4] && !g[4].blank && g[4].conf >= 55 && g[4].v != null && g[4].v <= 25) ? g[4].v : null;
       writtenWeeks.push(wCell);
+      var anyVal = false;
       FIELDS.forEach(function (f, i) {
         var cell = g[i];
-        if (!cell) { values[f.key] = null; flag[f.key] = true; return; }
-        if (cell.conf < 55 || cell.v > f.max) { values[f.key] = null; flag[f.key] = true; return; }
-        values[f.key] = cell.v; flag[f.key] = false;
+        if (cell && cell.blank) { values[f.key] = null; flag[f.key] = false; return; }
+        if (!cell) { values[f.key] = null; flag[f.key] = true; anyVal = true; return; }
+        if (cell.conf < 55 || cell.v > f.max) { values[f.key] = null; flag[f.key] = true; anyVal = true; return; }
+        values[f.key] = cell.v; flag[f.key] = false; anyVal = true;
       });
+      /* أسبوع فيه خانات مكتوبة وخانات فاضية = ناقص، بيطلب كتابة. أسبوع كله فاضي = لسه ما اتكتبش، من غير «؟». */
+      if (anyVal) FIELDS.forEach(function (f, i) { var cl = g[i]; if (cl && cl.blank) flag[f.key] = true; });
       return { values: values, flag: flag };
     });
     var sameAll = weeks.every(function (w) {
