@@ -357,7 +357,7 @@
     var hpx = Math.max(Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]));
     var k = Math.min(1, (opts.maxW || 2200) / wpx), outW = Math.round(wpx * k), outH = Math.round(hpx * k);
     var out = warp(full, q, outW, outH), st = straighten(out);
-    if (opts.look === true) scanLook(st.canvas, opts.lo || 0.7, opts.hi || 0.92);
+    if (opts.look !== false) scanLook(st.canvas, opts.lo || 0.72, opts.hi || 0.93);
     return { canvas: st.canvas, info: { quad: q, iters: meta.iters, straighten: st.info, outW: st.canvas.width, outH: st.canvas.height, ms: Date.now() - meta.t0 } };
   };
 })();

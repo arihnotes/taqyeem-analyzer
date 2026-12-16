@@ -454,6 +454,15 @@ async function analyze(img, onStep) {
     (r.mreads || []).forEach(function (m) {
       var bi = 0, bp = -1;
       for (var i = 0; i < 10; i++) if (m.probs[base + i] > bp) { bp = m.probs[base + i]; bi = i; }
+      /* أزواج بتتلخبط في خط الإيد (٥/٦، ٧/٩، ٤/٩، ٣/٨، ٠/٦): لو التاني قريب والثقة مش عالية جدًا،
+         الخانة تفضل «؟» — ممنوع رقم غلط. */
+      var CONFUSED = { 0: [6], 1: [7], 3: [8], 4: [9], 5: [6], 6: [5, 0], 7: [1, 9], 8: [3], 9: [4, 7] };
+      var guard = false;
+      if (CONFUSED[bi]) {
+        var b2p = -1, b2i = -1;
+        for (var i3 = 0; i3 < 10; i3++) { if (i3 === bi) continue; if (m.probs[base + i3] > b2p) { b2p = m.probs[base + i3]; b2i = i3; } }
+        if (CONFUSED[bi].indexOf(b2i) >= 0 && bp < 0.95) { guard = true; bp = 0; }
+      }
       if (m.two && m.two.conf >= DIGIT_TH) {           // خانة فيها رقمين: ١٠ أو ٢٥
         var tv = m.two.a * 10 + m.two.b;
         if (tv >= 10 && tv <= 99) { byX[Math.round(m.x0)] = { v: tv, conf: Math.round(m.two.conf * 100), x0: m.x0, model: true, two: true }; return; }
@@ -466,6 +475,7 @@ async function analyze(img, onStep) {
             if (tc && tc.v >= 0 && tc.v <= 9) { byX[Math.round(m.x0)] = { v: tc.v, conf: tc.conf, x0: m.x0, model: true, calib: true }; return; }
           }
         } catch (ec) {}
+        if (guard) return;          /* زوج متلخبط: مفيش تأكيد بقصّ تاني — تفضل «؟» */
         /* مش متأكد: قراءة تانية بقصّ مختلف، والقبول بس لو القراءتين اتفقتا على نفس الرقم */
         var acc = null;
         try {

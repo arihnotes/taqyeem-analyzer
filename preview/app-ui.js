@@ -54,7 +54,9 @@ function structureOk(pr) {
   }).length;
   var pupils = 0;
   try { pupils = rowsToModel(pr.rows || [], plan, null).length; } catch (e) { pupils = 0; }
-  if (pupils < nameRows) return false;
+  /* صف الرأس التاني أحيانًا بيتقرأ كأنه اسم، فيبقى فيه صف زيادة في العدّ:
+     نسمح بصف واحد بس فرق، وباقي الفحوص (خطوط الشبكة والخطة والعرض) زي ما هي */
+  if (pupils + 1 < nameRows) return false;
   return true;
 }
 
@@ -116,13 +118,35 @@ async function handleFile(file) {
           if (pv && pv.quad) {
             window.__phase = 'بنقص الورقة ونعدّل الخطوط…'; $('#pct-sub').textContent = window.__phase;
             await new Promise(function (r) { setTimeout(r, 30); });
-            var I = window.TQScanInternals, qd = pv.quad;
-            try { qd = I.refineQuad(pv.full, pv.quad, 3, { delta: 0.03 }).quad; } catch (e7) {}
-            var sres = window.TQScanFromQuad(pv.full, qd, window.__scanOpts || {});
+            /* نفس استدعاء المحرك بالحرف: TQScan(img) هو اللي بيدي ٨٧/١٠٠.
+               لو هي حرّكت النقط بنفسها، بنستخدم زواياها هي. */
+            var sres = pv.moved ? window.TQScanFromQuad(pv.full, pv.quad, window.__scanOpts || {})
+                                : window.TQScan(img0, window.__scanOpts || {});
             if (sres && sres.canvas) {
               window.__phase = 'بنقرا الأرقام…';
               var ps = await analyze(sres.canvas, pct);
               if (structureOk(ps)) { scanned = ps; window.__scanInfo = sres.info; }
+              else {
+                /* تحسين التباين بيقوّي خطوط الشبكة ففحص البنية بيرفض: نتحقق من البنية على نسخة
+                   من غير التحسين، والأرقام تفضل من النسخة المحسّنة (٨٧ صح) */
+                try {
+                  var qd2 = sres.info && sres.info.quad ? sres.info.quad : pv.quad;
+                  var sres2 = window.TQScanFromQuad(pv.full, qd2, { look: false });
+                  if (sres2 && sres2.canvas) {
+                    var ps2 = await analyze(sres2.canvas, pct);
+                    var merged = ps;
+                    merged.plan = ps2.plan; merged.vlines = ps2.vlines; merged.vspan = ps2.vspan;
+                    merged.ncols = ps2.ncols; merged.header = ps2.header;
+                    window.__dbg = { ok1: structureOk(ps), n1: ps && ps.ncols, v1: ps && ps.vlines, rows1: ps && (ps.rows || []).length, plan1: ps && ps.plan && { w: ps.plan.weeks, per: ps.plan.per, lead: ps.plan.lead, mon: ps.plan.monthly },
+                      ok2: structureOk(ps2), n2: ps2 && ps2.ncols, v2: ps2 && ps2.vlines, rows2: ps2 && (ps2.rows || []).length, plan2: ps2 && ps2.plan && { w: ps2.plan.weeks, per: ps2.plan.per, lead: ps2.plan.lead, mon: ps2.plan.monthly },
+                      okm: structureOk(merged), vm: merged.vlines, nm: merged.ncols, rowsm: (merged.rows || []).length,
+                      vspan1: ps && ps.vspan, vspan2: ps2 && ps2.vspan,
+                      nameRows2: (ps2.rows || []).filter(function (r) { return !isHeaderName(r) && String(r.name || '').trim().length >= 2; }).length,
+                      pupils2: (function () { try { return rowsToModel(ps2.rows || [], ps2.plan, null).length; } catch (e) { return -1; } })() };
+                    if (structureOk(merged)) { scanned = merged; window.__scanInfo = sres.info; }
+                  }
+                } catch (e8) { console.warn('scan structure retry', e8); }
+              }
             }
           }
         } catch (e6) { console.warn('scan failed', e6); $('#reading').hidden = false; }
