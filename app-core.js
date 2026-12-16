@@ -422,7 +422,7 @@ function render() {
     FIELDS.map(function (f) { return '<td class="big"><bdi>' + fmt(colAvg(w, f.key)) + '</bdi></td>'; }).join('') +
     '<td class="big"><bdi>' + fmt(weekAvg(w)) + '</bdi></td></tr>';
 
-  var months = loadMonths(), mN = monthDivisor();
+  var months = [], mN = 1;
   var head = '<tr><th class="n">الاسم</th><th>متوسط الشهر<span>من ٢٥</span></th>' + (months.length ? '<th>المتوسط العام<span>على ' + mN + '</span></th>' : '');
   for (var k = 0; k < nWeeks; k++) head += '<th>' + weekLabel(k) + '<span>من ٢٥</span></th>';
   head += '</tr>';
@@ -447,6 +447,7 @@ function render() {
   foot += '</tr>';
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
+  var ml = $('#mon-line'); if (ml) ml.textContent = 'متوسط الشهر: ' + fmt(classMonthAvg());
   renderMonths();
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ rows: state.rows, edited: state.edited, week: state.week }));
@@ -995,19 +996,25 @@ function overallFor(r, months, N) {
   var sum = vals.reduce(function (a, b) { return a + b; }, 0);
   return sum / N;
 }
+var SEL_KEY = 'sm.monsel.v1';
+function loadSel() { try { var a = JSON.parse(localStorage.getItem(SEL_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveSel(a) { try { localStorage.setItem(SEL_KEY, JSON.stringify(a)); } catch (e) {} }
+function monthClassAvg(m) {
+  var vs = (m.rows || []).map(function (x) { return x.v; }).filter(function (v) { return v != null; });
+  return vs.length ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null;
+}
 function renderMonths() {
-  var list = $('#mon-list'), info = $('#mon-info');
+  var list = $('#mon-list'), line = $('#mon-sel-line');
   if (!list) return;
-  var months = loadMonths(), N = monthDivisor();
+  var months = loadMonths(), sel = loadSel();
   list.innerHTML = months.map(function (m, i) {
-    var withWeeks = (m.rows || []).filter(function (x) { return x.weeks && x.weeks.length; }).length;
-    var tip = withWeeks ? ('فيه أسابيع ودرجات محفوظة لـ' + withWeeks + ' طالب') : 'متوسطات بس';
-    return '<span class="mchip" title="' + esc(tip) + '">' + esc(m.label || ('شهر ' + (i + 1))) + ' · ' + (m.rows || []).length + ' طالب<button type="button" data-mi="' + i + '" title="حذف">×</button></span>';
+    return '<div class="mrow"><label><input type="checkbox" data-ms="' + i + '"' + (sel.indexOf(String(m.at)) >= 0 ? ' checked' : '') + '> ' + esc(m.label || ('شهر ' + (i + 1))) + '</label>' +
+      '<span>متوسطه <bdi><b>' + fmt(monthClassAvg(m)) + '</b></bdi></span><button type="button" data-mi="' + i + '" title="حذف">×</button></div>';
   }).join('');
-  if (info) {
-    if (!months.length) info.textContent = 'مفيش شهور محفوظة';
-    else if (months.length < N) info.textContent = months.length + ' شهر محفوظ من ' + N + ' — المتوسط العام «—» لحد ما تحفظي ' + N + ' شهور';
-    else info.textContent = months.length + ' شهر محفوظ، والمتوسط العام على ' + N;
+  if (line) {
+    var chosen = months.filter(function (m) { return sel.indexOf(String(m.at)) >= 0; });
+    var vs = chosen.map(monthClassAvg), ok = chosen.length && vs.every(function (v) { return v != null; });
+    line.textContent = months.length ? ('متوسط الشهور المختارة: ' + (ok ? fmt(vs.reduce(function (a, b) { return a + b; }, 0) / vs.length) : '—')) : '';
   }
 }
 function saveCurrentMonth() {
@@ -1039,9 +1046,18 @@ function bindMonths() {
   if (n) n.addEventListener('input', function () { render(); });
   var list = $('#mon-list');
   if (list) list.addEventListener('click', function (e) {
-    var t = e.target && e.target.getAttribute ? e.target.getAttribute('data-mi') : null;
+    var el = e.target; if (!el || !el.getAttribute) return;
+    var t = el.getAttribute('data-mi');
+    if (el.getAttribute('data-ms') != null) {
+      var ms0 = loadMonths(), ids = [];
+      ms0.forEach(function (m, i) { var cb = list.querySelector('[data-ms="' + i + '"]'); if (cb && cb.checked) ids.push(String(m.at)); });
+      saveSel(ids); renderMonths(); return;
+    }
     if (t == null) return;
-    var months = loadMonths(); months.splice(parseInt(t, 10), 1); saveMonths(months); render();
+    var months = loadMonths(), gone = months[parseInt(t, 10)];
+    months.splice(parseInt(t, 10), 1); saveMonths(months);
+    if (gone) saveSel(loadSel().filter(function (x) { return x !== String(gone.at); }));
+    render();
   });
   var lab = $('#mon-label');
   if (lab) lab.addEventListener('keydown', function (e) { if (e.key === 'Enter') saveCurrentMonth(); });
