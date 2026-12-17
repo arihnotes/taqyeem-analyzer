@@ -58,6 +58,7 @@ tfoot td.big{color:var(--primary-strong);font-size:12.5px}
 #cam-torch{position:absolute;top:46px;left:14px;z-index:3;display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:9px 15px;font-family:inherit;font-size:14px;font-weight:800;line-height:1}
 #cam-torch[hidden]{display:none!important}
 #cam-torch.on{background:#eed9a6;color:#1d2a27;border-color:#eed9a6}
+#cam-torch.off{opacity:.55;border-style:dashed;font-weight:700}
 #cam-actions{position:absolute;bottom:24px;left:0;right:0;display:flex;gap:10px;justify-content:center}
 #cam-shot{background:#2f9e6b;color:#fff;border:0;border-radius:999px;padding:14px 34px;font-family:inherit;font-size:16px;font-weight:800}
 #cam-cancel{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:14px 22px;font-family:inherit;font-size:15px;font-weight:700}

@@ -157,7 +157,11 @@ function showError(msg, cam) {
 /* ---------- الكاميرا: المسار الأساسي ---------- */
 var MIN_SRC_W = 1900;                 // عرض الكشف المطلوب لـ26 خانة (≈73 بكسل للخانة)
 var camStream = null, camWarnAt = 0;
-function camMsg(t) { var m = $('#cam-msg'); if (!t) { m.hidden = true; return; } m.textContent = t; m.hidden = false; }
+function camMsg(t) {
+  clearTimeout(window.__camMsgT);          // رسالة جديدة بتلغي أي مسح مجدول لرسالة قديمة
+  var m = $('#cam-msg'); if (!t) { m.hidden = true; return; }
+  m.textContent = t; m.hidden = false;
+}
 function closeCamera() {
   if (camStream) { try { camStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
   camStream = null;
@@ -187,7 +191,7 @@ function openCamera() {
     var tr = st.getVideoTracks()[0], set = (tr && tr.getSettings) ? tr.getSettings() : {};
     torchInit(tr);
     camMsg('الكاميرا جاهزة — ' + (set.width || '?') + '×' + (set.height || '?'));
-    setTimeout(function () { if (camStream) camMsg(''); }, 2200);
+    window.__camMsgT = setTimeout(function () { if (camStream) camMsg(''); }, 2200);
   }).catch(function (e) {
     var nm = (e && e.name) || 'خطأ';
     closeCamera();
@@ -222,17 +226,33 @@ function torchApply(tr, on) {
   if (!p || !p.then) return Promise.resolve(true);
   return p.then(function () { return true; }).catch(function () { return false; });
 }
+function torchSetLabel(txt) {
+  var t = $('#cam-torch-txt');
+  if (t) t.textContent = txt; else { var b = torchBtn(); if (b) b.textContent = txt; }
+}
 function torchInit(tr) {
   var b = torchBtn(); if (!b) return;
-  if (!tr || !torchSupported(tr)) { torchHide(); return; }   // جهاز مش بيدعم: الزرار ميبانش خالص
-  b.hidden = false;
+  b.hidden = false;                                          // الزرار بيظهر دايمًا في شاشة الكاميرا
+  if (!tr || !torchSupported(tr)) {                          // مش مدعوم: زرار معطّل ومكتوب عليه السبب
+    b.disabled = true;
+    b.classList.remove('on');
+    b.classList.add('off');
+    b.setAttribute('aria-disabled', 'true');
+    b.setAttribute('aria-pressed', 'false');
+    torchSetLabel('الكشاف مش مدعوم');
+    torchWanted = false;
+    return;
+  }
+  b.disabled = false;
+  b.classList.remove('off');
+  b.removeAttribute('aria-disabled');
   torchPaint(torchWanted);
   if (torchWanted) torchApply(tr, true);                     // نرجّع الحالة اللي كانت قبل ما تقفل الكاميرا
 }
 function torchToggle() {
   var tr = (camStream && camStream.getVideoTracks) ? camStream.getVideoTracks()[0] : null;
   var b = torchBtn();
-  if (!tr || !b || b.hidden) return;
+  if (!tr || !b || b.hidden || b.disabled) return;
   var want = !torchWanted;
   torchApply(tr, want).then(function (ok) {
     var set = {};
@@ -240,8 +260,10 @@ function torchToggle() {
     var actual = (typeof set.torch === 'boolean') ? set.torch : want;   // بعض المتصفحات مش بترجّع torch في الإعدادات
     torchWanted = actual;
     torchPaint(actual);
-    if (!ok || actual !== want) camMsg(ok ? 'الكشاف مش اتغيّر — جرّبي تاني.' : 'المتصفح رفض تشغيل الكشاف.');
-    else camMsg('');
+    if (!ok || actual !== want) {
+      camMsg('الكشاف مش اتغيّر — جرّبي تاني.');
+      window.__camMsgT = setTimeout(function () { if (camStream) camMsg(''); }, 4500);
+    } else camMsg('');
   });
 }
 /* نسبة امتلاء إطار الصورة بورقة الكشف (صندوق الحبر) */
