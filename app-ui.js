@@ -298,6 +298,39 @@ function applyParsed(parsedList, fromPdf) {
     showError('مقدرتش أحدد صفوف الكشف — طلع صف واحد بس، وده مش كشف كامل. ارفعي نسخة أوضح (PDF أو صورة من الكاميرا مباشرة) عشان الأسماء والأرقام تتقري صح.');
     return;
   }
+  /* بوابة العدد: عدد الصفوف أو الأسابيع مش مطابق = رفض ورسالة، مش تحذير وجدول ناقص.
+     المتوقع من إعدادات «شكل الكشف» (عدد الأسابيع/الطلاب) على الجهاز، أو من عدد خطوط الجدول نفسه. */
+  var expW = 5, expR = 0;
+  try {
+    var wIn = $('#exp-weeks'), rIn = $('#exp-rows');
+    var wv = parseInt((wIn && wIn.value) || '', 10), rv = parseInt((rIn && rIn.value) || '', 10);
+    expW = (wv >= 1 && wv <= 12) ? wv : 5;
+    expR = (rv >= 1 && rv <= 80) ? rv : 0;
+  } catch (eExp) {}
+  var nNames = (savedNames || []).length;
+  var readW = 0;
+  rows.forEach(function (r) { if (r.weeks && r.weeks.length > readW) readW = r.weeks.length; });
+  var mismatch = '';
+  if (plan && plan.weeks && plan.weeks !== expW) {
+    mismatch = 'فهمت إن الكشف ' + plan.weeks + ' أسبوع، والمتوقع ' + expW + '.';
+  } else if (readW && readW !== expW) {
+    mismatch = 'اتقرأ ' + readW + ' أسبوع، والمتوقع ' + expW + '.';
+  } else if (nNames && rows.length !== nNames) {
+    mismatch = 'اتقرأ ' + rows.length + ' صف، وقائمة الأسماء فيها ' + nNames + ' اسم.';
+  } else if (expR && rows.length !== expR) {
+    mismatch = 'اتقرأ ' + rows.length + ' صف، والمتوقع ' + expR + '.';
+  } else if (!expR && !nNames && rows.length < 10) {
+    mismatch = 'اتقرأ ' + rows.length + ' صف بس، وده مش كشف كامل.';
+  } else if (!expR && !nNames && nbands && rows.length < nbands - 2) {
+    mismatch = 'عدد خطوط الجدول ' + nbands + ' والصفوف اللي اتقرت ' + rows.length + '.';
+  }
+  if (mismatch) {
+    state.rows = []; state.edited = {};
+    render();
+    showError('مش قادر أقرا الجدول من الصورة دي (' + mismatch + ') صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول. ولو كشفك فعلًا عدد أسابيعه أو طلابه مختلف، ظبطي الرقمين في «شكل الكشف».', true);
+    $('#retry-cam').hidden = false;
+    return;
+  }
   state.rows = rows;
   state.edited = {};
   state.week = 0;
@@ -312,29 +345,7 @@ function applyParsed(parsedList, fromPdf) {
   var wk = 0;
   rows.forEach(function (r) { if (r.weeks.length > wk) wk = r.weeks.length; });
   var noteTxt = 'اتقرأ ' + rows.length + ' صف' + (wk ? ' و' + wk + ' أسبوع' : '') + (fromPdf ? ' من ملف PDF' : '') + (state.handMode ? ' — الأرقام بخط الإيد اتقرت على جهازك' : '') + '. المتوسطات ظاهرة تحت' + (flaggedCells().length ? '، والخانات التي عليها «؟» تحتاج إلى مراجعة.' : '.');
-  /* تحقق من عدد الصفوف: صف ناقص معناه طالب متوسطه مش هيظهر — لازم تبان مش تتفوت */
-  var nm = [];
-  try { nm = loadNames(); } catch (e) { nm = []; }
-  var expW = 5, expR = 0;
-  try {
-    var wIn = $('#exp-weeks'), rIn = $('#exp-rows');
-    var wv = parseInt((wIn && wIn.value) || '', 10), rv = parseInt((rIn && rIn.value) || '', 10);
-    expW = (wv >= 1 && wv <= 12) ? wv : 5;
-    expR = (rv >= 1 && rv <= 80) ? rv : 0;
-  } catch (eExp) {}
-  var gapMsg = '';
-  if (nm.length && rows.length !== nm.length) {
-    gapMsg = '⚠️ في صف ناقص: اتقرأ ' + rows.length + ' صف وقائمة الأسماء فيها ' + nm.length + ' اسم. الجدول اللي تحت ناقص — راجعيه أو ارفعي صورة أوضح قبل ما تعتمدي المتوسطات.';
-  } else if (plan && plan.weeks && plan.weeks !== expW) {
-    gapMsg = '⚠️ في صفوف أو أسابيع ناقصة، فالجدول اللي تحت مش موثوق. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
-  } else if (expR && rows.length !== expR && !nm.length) {
-    gapMsg = '⚠️ عدد الطلاب مش مطابق، فالجدول اللي تحت ناقص. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
-  } else if (rows.length < 10) {
-    gapMsg = '⚠️ في صفوف ناقصة، فالجدول اللي تحت ناقص. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
-  } else if (p0.bands && rows.length < p0.bands - 2) {
-    gapMsg = '⚠️ في صف ناقص: عدد خطوط الجدول ' + p0.bands + ' والصفوف اللي اتقرت ' + rows.length + '. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
-  }
-  if (gapMsg) showError(gapMsg + ' ' + noteTxt); else showNote(noteTxt);
+  showNote(noteTxt);
 }
 function loadImage(file) {
   return new Promise(function (resolve, reject) {
@@ -367,6 +378,9 @@ function bind() {
     if (wI && rI) {
       var swv = localStorage.getItem('sm-exp-weeks'), srv = localStorage.getItem('sm-exp-rows');
       if (swv) wI.value = swv; if (srv) rI.value = srv;
+      /* افتراضي كشفها: 5 أسابيع x 25 طالب — يشتغل من أول مرة من غير أي ظبط */
+      if (!wI.value) wI.value = '5';
+      if (!rI.value) rI.value = '25';
       var pushShape = function () {
         var wv2 = parseInt(wI.value || '', 10);
         window.__expShape = { weeks: (wv2 >= 2 && wv2 <= 8) ? wv2 : 5 };
