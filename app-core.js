@@ -164,6 +164,7 @@ function closeCamera() {
   var v = $('#cam-video');
   try { v.pause(); } catch (e) {}
   v.srcObject = null;
+  torchHide();                       // الكشاف بيتقفل مع الكاميرا، والرغبة بتفضل محفوظة للجلسة
   $('#cam-view').hidden = true; camMsg(''); camWarnAt = 0;
 }
 function openCamera() {
@@ -184,6 +185,7 @@ function openCamera() {
     v.srcObject = st;
     var p = v.play(); if (p && p.catch) p.catch(function () {});
     var tr = st.getVideoTracks()[0], set = (tr && tr.getSettings) ? tr.getSettings() : {};
+    torchInit(tr);
     camMsg('الكاميرا جاهزة — ' + (set.width || '?') + '×' + (set.height || '?'));
     setTimeout(function () { if (camStream) camMsg(''); }, 2200);
   }).catch(function (e) {
@@ -191,6 +193,55 @@ function openCamera() {
     closeCamera();
     showNote('مش قادر أفتح الكاميرا من المتصفح (' + nm + ')، هفتح كاميرا الموبايل العادية.');
     setTimeout(function () { $('#file-camera').click(); }, 350);
+  });
+}
+
+/* ---------- الكشاف (الفلاش) وقت تصوير الكشف ---------- */
+var torchWanted = false;             // رغبة المستخدم في الجلسة: بتفضل لو قفلت الكاميرا وفتحتها تاني
+function torchBtn() { return $('#cam-torch'); }
+function torchPaint(on) {
+  var b = torchBtn(); if (!b) return;
+  b.classList.toggle('on', !!on);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  var t = $('#cam-torch-txt');
+  if (t) t.textContent = on ? 'كشاف شغال' : 'كشاف';
+  else b.textContent = on ? 'كشاف شغال' : 'كشاف';
+}
+function torchHide() {
+  var b = torchBtn(); if (!b) return;
+  b.hidden = true; b.classList.remove('on'); b.setAttribute('aria-pressed', 'false');
+}
+function torchSupported(tr) {
+  var caps = null;
+  try { caps = (tr && tr.getCapabilities) ? tr.getCapabilities() : null; } catch (e) { caps = null; }
+  return !!(caps && caps.torch === true);   // منعرضش زرار ميت
+}
+function torchApply(tr, on) {
+  var p;
+  try { p = tr.applyConstraints({ advanced: [{ torch: !!on }] }); } catch (e) { return Promise.resolve(false); }
+  if (!p || !p.then) return Promise.resolve(true);
+  return p.then(function () { return true; }).catch(function () { return false; });
+}
+function torchInit(tr) {
+  var b = torchBtn(); if (!b) return;
+  if (!tr || !torchSupported(tr)) { torchHide(); return; }   // جهاز مش بيدعم: الزرار ميبانش خالص
+  b.hidden = false;
+  torchPaint(torchWanted);
+  if (torchWanted) torchApply(tr, true);                     // نرجّع الحالة اللي كانت قبل ما تقفل الكاميرا
+}
+function torchToggle() {
+  var tr = (camStream && camStream.getVideoTracks) ? camStream.getVideoTracks()[0] : null;
+  var b = torchBtn();
+  if (!tr || !b || b.hidden) return;
+  var want = !torchWanted;
+  torchApply(tr, want).then(function (ok) {
+    var set = {};
+    try { set = tr.getSettings ? tr.getSettings() : {}; } catch (e) { set = {}; }
+    var actual = (typeof set.torch === 'boolean') ? set.torch : want;   // بعض المتصفحات مش بترجّع torch في الإعدادات
+    torchWanted = actual;
+    torchPaint(actual);
+    if (!ok || actual !== want) camMsg(ok ? 'الكشاف مش اتغيّر — جرّبي تاني.' : 'المتصفح رفض تشغيل الكشاف.');
+    else camMsg('');
   });
 }
 /* نسبة امتلاء إطار الصورة بورقة الكشف (صندوق الحبر) */

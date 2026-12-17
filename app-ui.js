@@ -404,6 +404,7 @@ function bind() {
   $('#retry-cam').addEventListener('click', function () { $('#retry-cam').hidden = true; openCamera(); });
   $('#cam-shot').addEventListener('click', shootPhoto);
   $('#cam-cancel').addEventListener('click', closeCamera);
+  var _tb = $('#cam-torch'); if (_tb) _tb.addEventListener('click', torchToggle);
   $('#file-gallery').addEventListener('change', function (e) {
     var f = e.target.files[0]; e.target.value = '';
     if (!f) { toast('لم يتم اختيار صورة — حاولي مرة أخرى.'); return; }
