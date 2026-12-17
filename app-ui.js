@@ -314,6 +314,10 @@ function applyParsed(parsedList, fromPdf) {
   var gapMsg = '';
   if (nm.length && rows.length !== nm.length) {
     gapMsg = '⚠️ في صف ناقص: اتقرأ ' + rows.length + ' صف وقائمة الأسماء فيها ' + nm.length + ' اسم. الجدول اللي تحت ناقص — راجعيه أو ارفعي صورة أوضح قبل ما تعتمدي المتوسطات.';
+  } else if (plan && plan.weeks && plan.weeks !== 5) {
+    gapMsg = '⚠️ الجدول مش مقروء صح: الكشف المتوقع ٥ أسابيع واللي اتقرأ ' + plan.weeks + '. الجدول اللي تحت مش موثوق — ارفعي صورة أوضح أو مسطحة قبل ما تعتمدي المتوسطات.';
+  } else if (rows.length < 10) {
+    gapMsg = '⚠️ في صفوف ناقصة: اتقرأ ' + rows.length + ' صف بس. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
   } else if (p0.bands && rows.length < p0.bands - 2) {
     gapMsg = '⚠️ في صف ناقص: عدد خطوط الجدول ' + p0.bands + ' والصفوف اللي اتقرت ' + rows.length + '. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
   }
