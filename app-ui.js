@@ -208,7 +208,7 @@ async function handleFile(file) {
       $('#reading').hidden = true;
       $('#btn-cam-primary').disabled = false;
       window.__lastRefuse = { ncols: badOne.ncols || 0, rows: (badOne.rows || []).length, plan: badOne.plan || null };
-      showError('مش قادر أحدد حدود الجدول في الصورة دي، فمش هعرض أرقام مش متأكد منها. صوّري الورقة كاملة وجوا الإطار، مسطحة، والضوء متساوي، وجرّبي تاني — أو استخدمي صورة مسح ضوئي لو متاحة.');
+      showError('مش قادر أقرا الجدول من الصورة دي. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.');
       return;
     }
     applyParsed(parsedList, pdf);
@@ -241,7 +241,11 @@ function applyParsed(parsedList, fromPdf) {
     showError('الصورة صغيرة جدًا للقراءة الآمنة: كل صف حوالي ' + Math.round(bandSrc) + ' بكسل حتى بعد التحسين، والأرقام مش باينة. الكاميرا هي الطريق هنا — اضغطي الزرار اللي تحت، وصوّري الورقة كاملة جوه الإطار.', true);
     return;
   }
-  var srcLong = ((lastPrep && lastPrep.src) || 0) / enhK;   // عرض الكشف في الصورة الأصلية
+  /* عرض الكشف بالبكسل: بناخد الأكبر بين تقدير التحضير وعرض الصورة اللي اتقرأت فعلاً.
+     تقدير التحضير بيطلع أقل من الحقيقة لما الورقة تكون مايلة، فكان بيرفض صور سليمة. */
+  var scanW = 0;
+  parsedList.forEach(function (pr) { if (pr && pr.width > scanW) scanW = pr.width; });
+  var srcLong = Math.max(((lastPrep && lastPrep.src) || 0) / enhK, scanW);
   if (ncols >= 6 && srcLong && srcLong < MIN_SRC_W) {
     state.rows = []; state.edited = {};
     render();
@@ -265,7 +269,7 @@ function applyParsed(parsedList, fromPdf) {
   var savedNames = loadNames();
   var rows = rowsToModel(parsedRows, plan, savedNames);
   if (!rows.length) {
-    showError('تعذّرت قراءة الكشف. جرّبي صورة أوضح: تصوير مباشر من أعلى الورقة، إضاءة جيدة، والورقة كاملة داخل الإطار.');
+    showError('مش قادر أقرا الجدول من الصورة دي. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.');
     return;
   }
   /* فحص ذاتي: أي قيمة ظهرت من غير خطة هندسية وراها = الجدول يترفض.
@@ -311,13 +315,22 @@ function applyParsed(parsedList, fromPdf) {
   /* تحقق من عدد الصفوف: صف ناقص معناه طالب متوسطه مش هيظهر — لازم تبان مش تتفوت */
   var nm = [];
   try { nm = loadNames(); } catch (e) { nm = []; }
+  var expW = 5, expR = 0;
+  try {
+    var wIn = $('#exp-weeks'), rIn = $('#exp-rows');
+    var wv = parseInt((wIn && wIn.value) || '', 10), rv = parseInt((rIn && rIn.value) || '', 10);
+    expW = (wv >= 1 && wv <= 12) ? wv : 5;
+    expR = (rv >= 1 && rv <= 80) ? rv : 0;
+  } catch (eExp) {}
   var gapMsg = '';
   if (nm.length && rows.length !== nm.length) {
     gapMsg = '⚠️ في صف ناقص: اتقرأ ' + rows.length + ' صف وقائمة الأسماء فيها ' + nm.length + ' اسم. الجدول اللي تحت ناقص — راجعيه أو ارفعي صورة أوضح قبل ما تعتمدي المتوسطات.';
-  } else if (plan && plan.weeks && plan.weeks !== 5) {
-    gapMsg = '⚠️ الجدول مش مقروء صح: الكشف المتوقع ٥ أسابيع واللي اتقرأ ' + plan.weeks + '. الجدول اللي تحت مش موثوق — ارفعي صورة أوضح أو مسطحة قبل ما تعتمدي المتوسطات.';
+  } else if (plan && plan.weeks && plan.weeks !== expW) {
+    gapMsg = '⚠️ في صفوف أو أسابيع ناقصة، فالجدول اللي تحت مش موثوق. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
+  } else if (expR && rows.length !== expR && !nm.length) {
+    gapMsg = '⚠️ عدد الطلاب مش مطابق، فالجدول اللي تحت ناقص. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
   } else if (rows.length < 10) {
-    gapMsg = '⚠️ في صفوف ناقصة: اتقرأ ' + rows.length + ' صف بس. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
+    gapMsg = '⚠️ في صفوف ناقصة، فالجدول اللي تحت ناقص. صوّري الورقة مستقيمة من فوق، أو استخدمي «امسحي الورقة» وحرّكي النقط الأربعة على زوايا الجدول.';
   } else if (p0.bands && rows.length < p0.bands - 2) {
     gapMsg = '⚠️ في صف ناقص: عدد خطوط الجدول ' + p0.bands + ' والصفوف اللي اتقرت ' + rows.length + '. الجدول اللي تحت ناقص — راجعيه قبل ما تعتمدي المتوسطات.';
   }
@@ -349,6 +362,20 @@ function bind() {
     if (ta) ta.value = names.join('\n');
     namesInfo(names.length);
   })();
+  try {
+    var wI = $('#exp-weeks'), rI = $('#exp-rows');
+    if (wI && rI) {
+      var swv = localStorage.getItem('sm-exp-weeks'), srv = localStorage.getItem('sm-exp-rows');
+      if (swv) wI.value = swv; if (srv) rI.value = srv;
+      var pushShape = function () {
+        var wv2 = parseInt(wI.value || '', 10);
+        window.__expShape = { weeks: (wv2 >= 2 && wv2 <= 8) ? wv2 : 5 };
+      };
+      pushShape();
+      var saveShape = function () { try { localStorage.setItem('sm-exp-weeks', wI.value || ''); localStorage.setItem('sm-exp-rows', rI.value || ''); } catch (e) {} pushShape(); };
+      wI.addEventListener('change', saveShape); rI.addEventListener('change', saveShape);
+    }
+  } catch (eShp) {}
   $('#names-save').addEventListener('click', function () {
     var ta = $('#names-input');
     var lines = String(ta && ta.value || '').split('\n').map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) { return x.length > 0; });

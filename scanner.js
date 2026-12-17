@@ -341,13 +341,146 @@
     });
     return { quad: best, score: bestS, angle: a, tried: tried };
   }
+  /* مستطيل الجدول من خطوط إطاره الحقيقية: بنلاقي خط فوق وخط تحت (كل واحد ممكن يكون مايل)
+     وخط شمال وخط يمين، وبناخد تقاطعاتهم = الزوايا. ده بيصحّح ميل المنظور مش بس الدوران. */
+  function lineQuad(cv) {
+    var g = grayOf(cv), w = cv.width, h = cv.height;
+    if (!g || w < 50 || h < 50) return null;
+    var NC = 12, sw = w / NC, NR = 10, sh = h / NR;
+    function stripRowProfile(x0, x1) {
+      var p = new Float32Array(h);
+      for (var y = 0; y < h; y++) {
+        var c = 0, n = 0;
+        for (var x = Math.max(0, x0); x < Math.min(w, x1); x += 2) { n++; if (g[y * w + x] < 150) c++; }
+        p[y] = n ? c / n : 0;
+      }
+      return p;
+    }
+    function stripColProfile(y0, y1) {
+      var p = new Float32Array(w);
+      for (var x = 0; x < w; x++) {
+        var c = 0, n = 0;
+        for (var y = Math.max(0, y0); y < Math.min(h, y1); y += 2) { n++; if (g[y * w + x] < 150) c++; }
+        p[x] = n ? c / n : 0;
+      }
+      return p;
+    }
+    function fit(pts) {
+      if (pts.length < 4) return null;
+      var n = pts.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (var i = 0; i < n; i++) { var x = pts[i][0], y = pts[i][1]; sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      var den = n * sxx - sx * sx;
+      if (Math.abs(den) < 1e-6) return null;
+      var a = (n * sxy - sx * sy) / den, b = (sy - a * sx) / n;
+      return { a: a, b: b };
+    }
+    var topPts = [], botPts = [], leftPts = [], rightPts = [];
+    for (var ci = 0; ci < NC; ci++) {
+      var x0 = Math.floor(ci * sw), x1 = Math.floor((ci + 1) * sw);
+      var pr = stripRowProfile(x0, x1), ty = -1, by = -1;
+      for (var y2 = 0; y2 < h; y2++) if (pr[y2] > 0.45) { ty = y2; break; }
+      for (var y3 = h - 1; y3 >= 0; y3--) if (pr[y3] > 0.45) { by = y3; break; }
+      var xc = (x0 + x1) / 2;
+      if (ty >= 0) topPts.push([xc, ty]);
+      if (by >= 0) botPts.push([xc, by]);
+    }
+    for (var ri = 0; ri < NR; ri++) {
+      var y0 = Math.floor(ri * sh), y1 = Math.floor((ri + 1) * sh);
+      var pc = stripColProfile(y0, y1), lx = -1, rx = -1;
+      for (var x2 = 0; x2 < w; x2++) if (pc[x2] > 0.45) { lx = x2; break; }
+      for (var x3 = w - 1; x3 >= 0; x3--) if (pc[x3] > 0.45) { rx = x3; break; }
+      var yc = (y0 + y1) / 2;
+      if (lx >= 0) leftPts.push([lx, yc]);
+      if (rx >= 0) rightPts.push([rx, yc]);
+    }
+    var lt = fit(topPts), lb = fit(botPts), ll = fit(leftPts), lr = fit(rightPts);
+    if (!lt || !lb || !ll || !lr) return null;
+    function cross(hf, vf) {
+      var den = 1 - hf.a * vf.a;
+      if (Math.abs(den) < 1e-6) return null;
+      var y = (hf.a * vf.b + hf.b) / den, x = vf.a * y + vf.b;
+      return [x, y];
+    }
+    var tl = cross(lt, ll), tr = cross(lt, lr), br = cross(lb, lr), bl = cross(lb, ll);
+    if (!tl || !tr || !br || !bl) return null;
+    var pts = [tl, tr, br, bl];
+    for (var pi = 0; pi < 4; pi++) {
+      if (pts[pi][0] < -w * 0.1 || pts[pi][0] > w * 1.1 || pts[pi][1] < -h * 0.1 || pts[pi][1] > h * 1.1) return null;
+    }
+    var wtop = Math.hypot(tr[0] - tl[0], tr[1] - tl[1]), wbot = Math.hypot(br[0] - bl[0], br[1] - bl[1]);
+    var hleft = Math.hypot(bl[0] - tl[0], bl[1] - tl[1]), hright = Math.hypot(br[0] - tr[0], br[1] - tr[1]);
+    if (Math.min(wtop, wbot) < w * 0.5 || Math.min(hleft, hright) < h * 0.5) return null;
+    var mx = Math.round(Math.min(w, h) * 0.004);
+    return pts.map(function (pt) { return [pt[0] - mx, pt[1] - mx]; });
+  }
+  /* مستطيل الجدول من خطوط إطاره: أقوى خط داكن طويل فوق/تحت/يمين/شمال */
+  function borderQuad(cv) {
+    var g = grayOf(cv), w = cv.width, h = cv.height;
+    if (!g || !w || !h) return null;
+    var rowF = new Float32Array(h), colF = new Float32Array(w);
+    for (var y = 0; y < h; y++) {
+      var off = y * w;
+      for (var x = 0; x < w; x++) if (g[off + x] < 150) { rowF[y]++; colF[x]++; }
+    }
+    var rt = w * 0.55, ct = h * 0.55, top = -1, bot = -1, left = -1, right = -1;
+    for (var y2 = 0; y2 < h; y2++) if (rowF[y2] > rt) { top = y2; break; }
+    for (var y3 = h - 1; y3 >= 0; y3--) if (rowF[y3] > rt) { bot = y3; break; }
+    for (var x2 = 0; x2 < w; x2++) if (colF[x2] > ct) { left = x2; break; }
+    for (var x3 = w - 1; x3 >= 0; x3--) if (colF[x3] > ct) { right = x3; break; }
+    if (top < 0 || bot < 0 || left < 0 || right < 0) return null;
+    if (bot - top < h * 0.5 || right - left < w * 0.5) return null;
+    var m = Math.round(Math.min(w, h) * 0.005);
+    return [[left - m, top - m], [right + m, top - m], [right + m, bot + m], [left - m, bot + m]];
+  }
   /* المسار الكامل: مستطيل تقريبي ← ضبط الزوايا على الإطار ← perspective ← تقويم الخطوط ← لقطة مسح */
   window.TQScan = function (img, opts) {
     opts = opts || {};
     var t0 = Date.now(), W0 = toCanvas(img, 1000), full = document.createElement('canvas');
     full.width = W0.w0; full.height = W0.h0; full.getContext('2d').drawImage(img, 0, 0);
-    var aq = opts.quad ? { quad: opts.quad } : autoQuad(img, full), qd = aq.quad || initialQuad(W0, 0.02);
-    return window.TQScanFromQuad(full, qd, opts, { t0: t0, iters: 0 });
+    /* ١) تقدير ميل الورقة على نسخة صغيرة، ٢) لف الصورة، ٣) قص الهوامش البيضا،
+       ٤) بعد كده القص العادي بيشتغل على صورة مستقيمة زي الأصل. */
+    var rotUsed = 0, src = img;
+    try {
+      if (!opts.quad && opts.rot !== false) {
+        var gA = grayOf(W0.c), bA = darkMap(gA, W0.c.width, W0.c.height);
+        var angA = bestAngle(bA, W0.c.width, W0.c.height, -14, 14, 0.5, false);
+        angA = bestAngle(bA, W0.c.width, W0.c.height, angA - 0.5, angA + 0.5, 0.1, false);
+        if (Math.abs(angA) >= 0.5 && Math.abs(angA) <= 14) {
+          var rotCv = rotateCanvas(full, -angA);
+          var gF = grayOf(rotCv), Wf = rotCv.width, Hf = rotCv.height;
+          var bx0 = Wf, bx1 = -1, by0 = Hf, by1 = -1;
+          for (var yf = 0; yf < Hf; yf += 2) for (var xf = 0; xf < Wf; xf += 2) {
+            if (gF[yf * Wf + xf] < 200) { if (xf < bx0) bx0 = xf; if (xf > bx1) bx1 = xf; if (yf < by0) by0 = yf; if (yf > by1) by1 = yf; }
+          }
+          if (bx1 - bx0 > Wf * 0.4 && by1 - by0 > Hf * 0.4) {
+            var mgf = Math.round(Math.min(Wf, Hf) * 0.012);
+            var cx0 = Math.max(0, bx0 - mgf), cy0 = Math.max(0, by0 - mgf);
+            var cw2 = Math.min(Wf - cx0, bx1 - bx0 + 2 * mgf), ch2 = Math.min(Hf - cy0, by1 - by0 + 2 * mgf);
+            var cropped = document.createElement('canvas'); cropped.width = cw2; cropped.height = ch2;
+            cropped.getContext('2d').drawImage(rotCv, cx0, cy0, cw2, ch2, 0, 0, cw2, ch2);
+            full = cropped; W0 = toCanvas(cropped, 1000); src = cropped;
+            rotUsed = Math.round(angA * 10) / 10;
+          }
+        }
+      }
+    } catch (eRot) {}
+    var aq = opts.quad ? { quad: opts.quad } : autoQuad(src, full), qd = aq.quad || initialQuad(W0, 0.02);
+    /* بعد اللف والقص على حدود الورقة: لو المستطيل اللي اتلقى أضيق بكتير من الصورة،
+       يبقى الهوامش ضيّعته — ناخد حدود الورقة نفسها (الصورة كلها) بدل المستطيل الضيّق. */
+    /* قصّ حدود الورقة بيتعمل بس لما نكون لفّينا صورة مايلة — الصور المستقيمة
+       بتفضل على مسارها المجرّب (autoQuad) بدون أي تغيير. */
+    if (rotUsed) {
+      var bq = null;
+      try { bq = borderQuad(full); } catch (eBq) {}
+      if (bq) qd = bq;
+    }
+    if (rotUsed && qd) {
+      var qw = Math.max(Math.hypot(qd[1][0] - qd[0][0], qd[1][1] - qd[0][1]), Math.hypot(qd[2][0] - qd[3][0], qd[2][1] - qd[3][1]));
+      if (qw < full.width * 0.92) qd = [[0, 0], [full.width, 0], [full.width, full.height], [0, full.height]];
+    }
+    var res0 = window.TQScanFromQuad(full, qd, opts, { t0: t0, iters: 0 });
+    if (res0 && res0.info) res0.info.rotUsed = rotUsed;
+    return res0;
   };
   window.TQScanFromQuad = function (full, quad, opts, meta) {
     opts = opts || {}; meta = meta || { t0: Date.now(), iters: 0 };
