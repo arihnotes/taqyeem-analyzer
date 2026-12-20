@@ -653,6 +653,7 @@ async function analyze(img, onStep, resume) {
   if (bands.length) { var hs = bands.map(function (b) { return b.y1 - b.y0; }).sort(function (a, b) { return a - b; }); bandH = hs[Math.floor(hs.length / 2)]; }
   var ncolsTyp = 0;
   if (rows.length) { var ncs = rows.map(function (r) { return r.ncols || 0; }).sort(function (a, b) { return a - b; }); ncolsTyp = ncs[Math.floor(ncs.length / 2)]; }
+  window.__cellMap = { cv: cv, rows: rows.map(function (r) { return { band: r.band, cells: r.cells, nameIdx: r.nameIdx }; }) };
   return { rows: rows, header: hdr, plan: planColumns(ncolsTyp, hdr), bandH: bandH, ncols: ncolsTyp, width: w, height: cv.height, bands: bands.length, vlines: vxAll.length, vspan: vxAll.length ? [vxAll[0], vxAll[vxAll.length - 1], cv.width] : null, arabicSeen: !!arabicSeen, tplUsed: !!tplUsed, zeroDoubt: !!zeroDoubt, modelCells: modelCellsTotal, handRows: handRows, script: sheetScript, mass: { ar: Math.round(massAr * 100) / 100, en: Math.round(massEn * 100) / 100 } };
 }
 
