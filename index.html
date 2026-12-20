@@ -31,6 +31,19 @@
 .scan-actions #scan-go { background: #2f7d74; color: #fff; font-weight: 700; }
 .scan-actions button:disabled { opacity: .5; }
 .print-warn { margin: 6px 2px 10px; padding: 8px 10px; border-radius: 10px; background: #fff6e0; border: 1px solid #eed9a6; color: #6b4e10; font-size: 13px; line-height: 1.5; }
+.qfix { position: fixed; inset: 0; z-index: 80; background: rgba(12,26,24,.55); display: flex; align-items: flex-end; justify-content: center; overflow: auto; }
+.qfix[hidden] { display: none; }
+.qfix-box { width: 100%; max-width: 460px; max-height: 100%; overflow-y: auto; background: #fff; border-radius: 16px 16px 0 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+.qfix-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #2f7d74; font-weight: 700; }
+/* ارتفاع ثابت لصندوق الصورة: الشاشة ما تنطّش من خانة لخانة، والأزرار ما تتحركش تحت الصباع */
+.qfix-cvbox { height: clamp(104px, 27vh, 236px); flex: 0 0 auto; display: flex; align-items: center; justify-content: center; border: 1px solid #cfe0da; border-radius: 10px; background: #fff; overflow: hidden; }
+#qfix-cv { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.qfix-nav { display: flex; gap: 8px; }
+.qfix-nav button { flex: 1; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid #2f7d74; background: #fff; color: #2f7d74; }
+.qfix-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.qfix-grid button { font: inherit; font-size: 20px; font-weight: 700; padding: 12px 0; border-radius: 12px; border: 1px solid #cfe0da; background: #f5f7f5; color: #17403a; }
+.qfix-grid button.ok { background: #2f7d74; color: #fff; border-color: #2f7d74; }
+td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
 #restore-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; padding: 8px 10px; border: 1px solid #2f7d74; border-radius: 12px; background: #eef6f3; font-size: 14px; }
 #restore-bar[hidden] { display: none; }
 #restore-bar img { height: 44px; border-radius: 6px; border: 1px solid #cfe0da; }
@@ -178,7 +191,7 @@
     الأرقام غير الواضحة لا تُحتسب، فلا يظهر متوسط مبني على رقم مُخمَّن.</div>
   </div>
   <div class="hint">تتم القراءة والحساب داخل التطبيق على جهازك — لا تُرفع أي صورة إلى الإنترنت.
-    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.20.3</b></span>
+    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.20.4</b></span>
   </div>
 </div>
 
@@ -215,6 +228,14 @@
     <button id="scan-cancel" type="button">إلغاء</button>
   </div>
 </div></div>
+<div class="qfix" id="qfix" hidden>
+  <div class="qfix-box">
+    <div class="qfix-head"><span id="qfix-count">—</span><span id="qfix-where">—</span></div>
+    <div class="qfix-cvbox"><canvas id="qfix-cv" width="300" height="150"></canvas></div>
+    <div class="qfix-nav"><button id="qfix-prev" type="button">السابق</button><button id="qfix-next" type="button">التالي</button><button id="qfix-close" type="button">إغلاق</button></div>
+    <div class="qfix-grid" id="qfix-grid"></div>
+  </div>
+</div>
 <div class="kp" id="kp" hidden>
   <div class="kp-head"><span id="kp-where">—</span><span id="kp-cur"></span></div>
   <div class="kp-grid" id="kp-grid"></div>
