@@ -245,7 +245,25 @@ function markBlankCells(cv, r) {
   });
   keys.forEach(function (k) { r.colOf[k] = { blank: true, v: null, conf: 100 }; });
 }
-async function analyze(img, onStep) {
+/* خانة مفيهاش ولا أثر حبر خالص: مفيش داعي نسأل الموديل عنها.
+   نفس معيار markBlankCells لكن أشد بكتير (٣ بكسل حبر على الأكثر) عشان مايتخطاش
+   خانة فيها أي أثر كتابة — التخطي هنا مايغيّرش أي نتيجة، بيسرّع بس. */
+function cellTrulyEmpty(gray, gw, cell, band) {
+  var gh = Math.round(gray.length / gw);
+  var pad = Math.max(4, Math.round(Math.min(cell.x1 - cell.x0, band.y1 - band.y0) * 0.08));
+  var x0 = Math.max(0, Math.ceil(cell.x0) + pad), x1 = Math.min(gw, Math.floor(cell.x1) - pad);
+  var y0 = Math.max(0, Math.ceil(band.y0) + pad), y1 = Math.min(gh, Math.floor(band.y1) - pad);
+  if (x1 - x0 < 8 || y1 - y0 < 8) return false;
+  var hist = new Array(256).fill(0), tot = 0, y, x;
+  for (y = y0; y < y1; y++) { var off = y * gw; for (x = x0; x < x1; x++) { hist[gray[off + x] | 0]++; tot++; } }
+  if (!tot) return false;
+  var acc = 0, med = 255;
+  for (var i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tot / 2) { med = i; break; } }
+  var cut = Math.min(140, med - 35), ink = 0;
+  for (var h3 = 0; h3 < 256 && h3 < cut; h3++) ink += hist[h3];
+  return ink < 3;
+}
+async function analyze(img, onStep, resume) {
   var cv = preprocess(img);
   var bands = findBands(cv);
   /* خطوط الأعمدة: تُقاس على جسم الجدول كله (أدق بكتير من شريط شريط) */
@@ -301,8 +319,23 @@ async function analyze(img, onStep) {
   var zeroDoubt = false;
   var total = bands.length + 1;
   var done = 0;
-  var report = function () { done++; if (onStep) onStep(Math.min(0.99, done / total), done, bands.length); };
-  for (var i = 0; i < bands.length; i++) {
+  /* استكمال مسح اتقطع: الصفوف اللي اتقرت قبل الخروج بتترجع من التخزين،
+     بشرط إن هندسة الصفوف هي هي (نفس الصورة = نفس الشرائط). */
+  var startAt = 0;
+  if (resume && resume.rows && resume.rows.length && bands.length) {
+    var okR = resume.rows.length <= bands.length;
+    for (var ri2 = 0; okR && ri2 < resume.rows.length; ri2++) {
+      var rb2 = resume.rows[ri2] && resume.rows[ri2].band;
+      if (!rb2 || Math.abs(rb2.y0 - bands[ri2].y0) > 14 || Math.abs(rb2.y1 - bands[ri2].y1) > 14) okR = false;
+    }
+    if (okR) {
+      rows = resume.rows;
+      startAt = rows.length;
+      rows.forEach(function (r0) { modelCellsTotal += (r0.mreads || []).length; });
+    }
+  }
+  var report = function () { done++; if (onStep) onStep(Math.min(0.99, (done + startAt) / total), done + startAt, bands.length, rows); };
+  for (var i = startAt; i < bands.length; i++) {
     var b = bands[i];
     var vx = vxAll.length >= 3 ? vxAll : findVLines(cv, b.y0, b.y1);
     var cells = [];
@@ -515,6 +548,15 @@ async function analyze(img, onStep) {
             }
           }
         } catch (eR) {}
+        if (!acc && cellX && !m.two && bi > 0 && m.blob && m.blob.ok && m.blob.bw <= 1.12 * m.blob.bh) {
+          var strongValue = function (q) {
+            return q && !q.two && [base + bi, (10 - base) + bi].some(function (k) {
+              return q.probs[k] >= DIGIT_TH && q.probs.every(function (p, i) { return i % 10 === bi || p < q.probs[k] / 3; });
+            });
+          };
+          if (strongValue(m) && strongValue(modelCellRead(gray, w, cellX, r.band, 0.02)))
+            acc = { v: bi, conf: Math.round(DIGIT_TH * 100) };
+        }
         if (!acc) return;
         byX[Math.round(m.x0)] = { v: acc.v, conf: acc.conf, x0: m.x0, model: true, agree: true };
         return;
@@ -526,6 +568,11 @@ async function analyze(img, onStep) {
         if (!okZero) { zeroDoubt = true; return; }
       }
       /* الموديل هو المرجع الوحيد في خانة الرقم: tesseract ما يزوّدش رقم ولا يلغي قراءة الموديل */
+      if ((bi === 5 || bi === 6) && m.probs[base + (bi === 5 ? 6 : 5)] >= 0.01) {
+        var checkCell = (r.cells || []).find(function (c) { return Math.round(c.x0) === kx; });
+        var check = checkCell && modelCellRead(gray, w, checkCell, r.band, 0.02);
+        if (!check || check.two || check.probs[base + bi] < 0.95 || check.probs[base + (bi === 5 ? 6 : 5)] >= 0.02) return;
+      }
       byX[kx] = { v: bi, conf: Math.round(bp * 100), x0: m.x0, model: true };
     });
     /* في الوضعين التلقائي وخط الإيد: أرقام الموديل بس. tesseract ما يزوّدش رقم في خانة */

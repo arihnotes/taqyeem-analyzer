@@ -736,9 +736,11 @@ function _skew(g, w, h) {
   var dxs = [], dys = [];
   for (y = 0; y < sh; y++) for (x = 0; x < sw; x++) if (small[y * sw + x] < thr) { dxs.push(x); dys.push(y); }
   if (dxs.length < 400) return 0;
-  var pad = Math.ceil(sw * 0.12), bestA = 0, bestScore = -1;
-  for (var a = -6; a <= 6; a += 1) {
-    var t = Math.tan(a * Math.PI / 180);
+  var pad = Math.ceil(sw * 0.12);
+  /* تقدير الميل على مرحلتين: بحث خشن بالدرجة، وبعدين تدقيق بعُشر الدرجة.
+     التدقيق مهم: ميل ١٫٥° كان بيتقرأ ١° ويفضل ٠٫٥° ميل متبقّي يبوّظ خانة. */
+  var score = function (aDeg) {
+    var t = Math.tan(aDeg * Math.PI / 180);
     var bins = new Float32Array(sh + 2 * pad + 2);
     for (var p = 0; p < dxs.length; p++) {
       var b = Math.round(dys[p] - dxs[p] * t) + pad;
@@ -746,9 +748,19 @@ function _skew(g, w, h) {
     }
     var mean = dxs.length / bins.length, vv = 0;
     for (var i = 0; i < bins.length; i++) { var dd = bins[i] - mean; vv += dd * dd; }
-    if (vv > bestScore) { bestScore = vv; bestA = a; }
+    return vv;
+  };
+  var bestA = 0, bestScore = -1, a, vv2;
+  for (a = -6; a <= 6; a += 1) {
+    vv2 = score(a);
+    if (vv2 > bestScore) { bestScore = vv2; bestA = a; }
   }
-  return bestA;
+  var coarse = bestA, fine = coarse, fineScore = bestScore;
+  for (a = coarse - 1; a <= coarse + 1 + 1e-9; a += 0.1) {
+    vv2 = score(a);
+    if (vv2 > fineScore) { fineScore = vv2; fine = a; }
+  }
+  return Math.round(fine * 10) / 10;
 }
 function _sauvola(g, w, h, win, k) {
   var W = w + 1;
@@ -829,7 +841,7 @@ function preprocess(img) {
   ctx.putImageData(d1, 0, 0);
 
   var ang = _skew(g1, tw, th);
-  if (Math.abs(ang) >= 1) {
+  if (Math.abs(ang) >= 0.35) {
     var cvR = _cv(tw, th), cR = cvR.getContext('2d');
     cR.fillStyle = '#fff'; cR.fillRect(0, 0, tw, th);
     cR.translate(tw / 2, th / 2);

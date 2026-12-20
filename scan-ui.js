@@ -55,7 +55,7 @@
   };
 
   /* ---------- حفظ الشغل في IndexedDB ---------- */
-  var DB = 'sm-work', STORE = 'work', KEY = 'current', dbp = null;
+  var DB = 'sm-work', STORE = 'work', KEY = 'current', PROG = 'progress', dbp = null;
   function open() {
     if (dbp) return dbp;
     dbp = new Promise(function (res, rej) {
@@ -69,21 +69,51 @@
   function tx(mode, fn) {
     return open().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction(STORE, mode), st = t.objectStore(STORE), rq = fn(st); t.oncomplete = function () { res(rq && rq.result); }; t.onerror = function () { rej(t.error); }; t.onabort = function () { rej(t.error); }; }); });
   }
-  var photo = null, timer = null;
+  var photo = null, timer = null, ptimer = null, lastProg = 0;
+  /* الصفوف اللي اتقرت في نص المسح: بنخزن نسخة خفيفة (من غير صور الأرقام) عشان الشغل يرجع */
+  function serRows(rows) {
+    return rows.map(function (r) {
+      return {
+        name: r.name, nameConf: r.nameConf, band: r.band, cells: r.cells, nameIdx: r.nameIdx,
+        ncols: r.ncols, handRow: r.handRow, nums: r.nums,
+        mreads: (r.mreads || []).map(function (m) {
+          return { x0: m.x0, probs: Array.prototype.slice.call(m.probs), two: m.two, blob: m.blob };
+        })
+      };
+    });
+  }
   window.TQStore = {
     setPhoto: function (blob) { photo = blob || null; this.save(true); },
     save: function (now) {
-      var self = this;
       function go() {
-        if (!window.state || !state.rows || !state.rows.length) return;
-        var rec = { rows: state.rows, edited: state.edited || {}, week: state.week || 0, ts: Date.now(), photo: photo };
-        tx('readwrite', function (st) { return st.put(rec, KEY); }).catch(function (e) { console.warn('idb save', e); });
+        if (!window.state) return;
+        var rows = state.rows || [];
+        if (!rows.length && !photo) return;
+        var rec = { rows: rows, edited: state.edited || {}, week: state.week || 0, ts: Date.now(), photo: photo, partial: false };
+        /* بنمسح سجل التقدّم بس لما تكون فيه نتيجة كاملة؛ الخروج وسط المسح مايمسحش الشغل */
+        tx('readwrite', function (st) { if (rows.length) st.delete(PROG); return st.put(rec, KEY); }).catch(function (e) { console.warn('idb save', e); });
       }
       if (now) { clearTimeout(timer); go(); return; }
       clearTimeout(timer); timer = setTimeout(go, 400);
     },
+    /* حفظ وسط المسح: مفتاح لوحده عشان مايمسحش النتيجة الكاملة.
+       الكتابة مش debounce: كل صف بييجي بيلغي المؤقت، فكان مايتكتبش ولا مرة أثناء المسح.
+       هنا بنكتب فورًا وبعدين كل ٨٠٠ مللي على الأكثر. */
+    saveProgress: function (rows, done, total) {
+      if (!rows || !rows.length || !photo) return;
+      var now = Date.now();
+      var write = function () {
+        lastProg = Date.now();
+        var rec = { partial: true, rows: serRows(rows), done: done || rows.length, total: total || 0, ts: Date.now(), photo: photo };
+        tx('readwrite', function (st) { return st.put(rec, PROG); }).catch(function (e) { console.warn('idb progress', e); });
+      };
+      clearTimeout(ptimer);
+      if (!lastProg || now - lastProg >= 800) write();
+      else ptimer = setTimeout(write, 800 - (now - lastProg));
+    },
+    loadProgress: function () { return tx('readonly', function (st) { return st.get(PROG); }).catch(function () { return null; }); },
     load: function () { return tx('readonly', function (st) { return st.get(KEY); }).catch(function () { return null; }); },
-    clear: function () { photo = null; clearTimeout(timer); return tx('readwrite', function (st) { return st.delete(KEY); }).catch(function () {}); }
+    clear: function () { photo = null; clearTimeout(timer); clearTimeout(ptimer); return tx('readwrite', function (st) { st.delete(KEY); return st.delete(PROG); }).catch(function () {}); }
   };
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   window.addEventListener('pagehide', function () { window.TQStore.save(true); });
