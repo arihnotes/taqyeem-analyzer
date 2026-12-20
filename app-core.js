@@ -519,6 +519,8 @@ function render() {
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
   renderMonths();
+  /* أثناء العرض التدريجي (صف ورا صف) مش بنحفظ: ده عرض مؤقت مش نتيجة نهائية */
+  if (window.__prog) return;
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ rows: state.rows, edited: state.edited, week: state.week }));
   } catch (e) {}

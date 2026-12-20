@@ -71,11 +71,28 @@ async function handleFile(file, resume) {
   $('#pct').textContent = '0%';
   $('#table-card').hidden = true;
   $('#btn-cam-primary').disabled = true;
+  var progLast = 0;
   var pct = function (p, done, total, rows) {
     $('#pct').textContent = Math.round(p * 100) + '%';
     var sub = $('#pct-sub'); if (sub) sub.textContent = (total && done != null) ? ('بيقرأ الصف ' + Math.min(done, total) + ' من ' + total) : (window.__phase || '');
     /* حفظ تلقائي وسط المسح: كل ما صف يخلص بيتخزن، فلو خرجت ورجعت الشغل موجود */
     if (rows && rows.length && window.TQStore && window.TQStore.saveProgress) window.TQStore.saveProgress(rows, done, total);
+    /* عرض تدريجي: الجدول يظهر صف ورا صف بدل ما الشاشة تفضل فاضية لحد آخر الصفوف.
+       العرض ده مؤقت ومش بيتحفظ، والنتيجة النهائية بتحل محله. */
+    if (rows && rows.length >= 2 && Date.now() - progLast > 400) {
+      progLast = Date.now();
+      try {
+        var plP = planColumns(rows[0].ncols || 26, null);
+        var pvRows = rowsToModel(rows, plP, null);
+        if (pvRows && pvRows.length >= 1) {
+          var keepWeek = state.week || 0;
+          window.__prog = true;
+          state.rows = pvRows; state.edited = {}; state.week = keepWeek;
+          render();
+          window.__prog = false;
+        }
+      } catch (eP) { window.__prog = false; window.__progErr = String(eP && eP.message || eP); }
+    }
   };
   var res0 = resume || null;
   try {
