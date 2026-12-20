@@ -1,5 +1,5 @@
 /* مساعد المعلم — تخزين مؤقت: الشبكة أولًا مع نسخة محفوظة للعمل بدون نت */
-const CACHE = 'sm-v16';
+const CACHE = 'sm-v17';
 const ASSETS = [
   './', './index.html', './app.css', './scanner.js', './scan-ui.js', './calib.js',
   './writer.js', './engine.js', './app-core.js', './app-model.js', './app-ui.js',
