@@ -545,6 +545,126 @@ if (document.readyState !== 'loading') bindTypingList();
 else document.addEventListener('DOMContentLoaded', bindTypingList);
 
 /* ---------- لوحة الأرقام ---------- */
+/* ---------- تعبئة سريعة للخانات اللي عليها «؟»: صورة الخانة + أزرار أرقام + تنقل ---------- */
+var qfixList = [], qfixI = 0;
+function qfixCellIndex(ri, w, key) {
+  var cm = window.__cellMap;
+  if (!cm || !cm.rows || !cm.rows[ri]) return -1;
+  var row = cm.rows[ri];
+  if (!row.cells || row.nameIdx == null) return -1;
+  var fi = -1;
+  for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].key === key) fi = i;
+  if (fi < 0) return -1;
+  var idx = row.nameIdx - 1 - (w * 4 + fi);
+  if (idx < 0 || idx >= row.cells.length) return -1;
+  return idx;
+}
+function qfixPaint() {
+  var it = qfixList[qfixI]; if (!it) return;
+  $('#qfix-count').textContent = (qfixI + 1) + ' من ' + qfixList.length;
+  $('#qfix-where').innerHTML = '<bdi dir="rtl">' + esc(it.name) + '</bdi> · ' + weekLabel(it.w) + ' · ' + it.label;
+  var cv = $('#qfix-cv'), cx = cv.getContext('2d');
+  var cm = window.__cellMap, idx = qfixCellIndex(it.ri, it.w, it.key), drawn = false;
+  if (cm && idx >= 0) {
+    var row = cm.rows[it.ri], cell = row.cells[idx], band = row.band;
+    /* قصّة جوه حدود الخانة: خطوط الجدول ما تبانش في الصورة المكبّرة */
+    var x0 = Math.max(0, Math.round(cell.x0) + 12), x1 = Math.min(cm.cv.width, Math.round(cell.x1) - 12);
+    var y0 = Math.max(0, Math.round(band.y0) + 7), y1 = Math.min(cm.cv.height, Math.round(band.y1) - 7);
+    /* قصّ على الحبر نفسه: الرقم/الكلمة تملأ الشاشة */
+    try {
+      var iw = x1 - x0, ih = y1 - y0;
+      if (iw > 6 && ih > 6) {
+        var px = cm.cv.getContext('2d').getImageData(x0, y0, iw, ih).data;
+        var bx0 = iw, bx1 = -1, by0 = ih, by1 = -1;
+        for (var yy = 0; yy < ih; yy++) {
+          for (var xx = 0; xx < iw; xx++) {
+            var o = (yy * iw + xx) * 4;
+            var g = (px[o] * 299 + px[o + 1] * 587 + px[o + 2] * 114) / 1000;
+            if (g < 140) { if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; if (yy < by0) by0 = yy; if (yy > by1) by1 = yy; }
+          }
+        }
+        if (bx1 - bx0 >= 6 && by1 - by0 >= 6) {
+          var m = Math.round(Math.max(bx1 - bx0, by1 - by0) * 0.22) + 4;
+          var nx0 = x0 + bx0 - m, nx1 = x0 + bx1 + m, ny0 = y0 + by0 - m, ny1 = y0 + by1 + m;
+          /* نسبة معقولة: نوسّع الضلع القصير بدل ما الصورة تبقى شرشرة */
+          var nw = nx1 - nx0, nh = ny1 - ny0;
+          if (nw > nh * 2.2) { var add = Math.round((nw / 2.2 - nh) / 2); ny0 -= add; ny1 += add; }
+          else if (nh > nw * 2.2) { var add2 = Math.round((nh / 2.2 - nw) / 2); nx0 -= add2; nx1 += add2; }
+          x0 = Math.max(0, nx0); y0 = Math.max(0, ny0);
+          x1 = Math.min(cm.cv.width, nx1); y1 = Math.min(cm.cv.height, ny1);
+        }
+      }
+    } catch (e) {}
+    var w0 = x1 - x0, h0 = y1 - y0;
+    if (w0 > 4 && h0 > 4) {
+      var sc = Math.min(4, Math.max(1, 300 / w0));
+      cv.width = Math.round(w0 * sc); cv.height = Math.round(h0 * sc);
+      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.drawImage(cm.cv, x0, y0, w0, h0, 0, 0, cv.width, cv.height);
+      /* تنضيف للعرض بس: الرمادي الفاتح (خطوط الجدول) يبيض، الحبر يفضل أسود */
+      try {
+        var im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+        for (var q = 0; q < d.length; q += 4) {
+          var g2 = (d[q] * 299 + d[q + 1] * 587 + d[q + 2] * 114) / 1000;
+          if (g2 > 165) { d[q] = 255; d[q + 1] = 255; d[q + 2] = 255; }
+        }
+        cx.putImageData(im, 0, 0);
+      } catch (e) {}
+      drawn = true;
+    }
+  }
+  if (!drawn) {
+    cv.width = 300; cv.height = 90;
+    cx.fillStyle = '#f5f7f5'; cx.fillRect(0, 0, 300, 90);
+    cx.fillStyle = '#7b8b86'; cx.font = '14px sans-serif'; cx.textAlign = 'center';
+    cx.fillText('صورة الخانة مش متاحة', 150, 50);
+  }
+  var f = FIELDS.filter(function (x) { return x.key === it.key; })[0] || { max: 10 };
+  var cur = null;
+  try { var wk0 = weekOf(state.rows[it.ri], it.w); cur = wk0 && wk0.values ? wk0.values[it.key] : null; } catch (e) {}
+  var keys = [];
+  for (var v = 0; v <= f.max; v++) keys.push(v);
+  $('#qfix-grid').innerHTML = keys.map(function (k) {
+    return '<button type="button" class="' + (k === cur ? 'ok' : '') + '" data-qk="' + k + '">' + k + '</button>';
+  }).join('');
+  var tds = document.querySelectorAll('#tbody td.v.qcur');
+  for (var t = 0; t < tds.length; t++) tds[t].classList.remove('qcur');
+  var td = document.querySelector('#tbody td.v[data-row="' + it.ri + '"][data-w="' + it.w + '"][data-key="' + it.key + '"]');
+  if (td) { td.classList.add('qcur'); try { td.scrollIntoView({ block: 'center' }); } catch (e) {} }
+}
+function openQfix(rowIdx, weekIdx, key) {
+  qfixList = flaggedCells();
+  qfixI = 0;
+  for (var i = 0; i < qfixList.length; i++) {
+    if (qfixList[i].ri === rowIdx && qfixList[i].w === weekIdx && qfixList[i].key === key) { qfixI = i; break; }
+  }
+  $('#qfix').hidden = false;
+  qfixPaint();
+}
+function qfixStep(d) {
+  var n = qfixList.length; if (!n) return;
+  qfixI = (qfixI + d + n) % n;
+  qfixPaint();
+}
+function qfixClose() {
+  /* العلامة بتفضل على الخانة بعد الإغلاق، عشان تشوف مكانها في الجدول */
+  $('#qfix').hidden = true;
+}
+function qfixSet(v) {
+  var it = qfixList[qfixI]; if (!it) return;
+  setCell(it.ri, it.w, it.key, v);
+  render();
+  if (window.TQStore) window.TQStore.save(true);
+  var n = qfixList.length;
+  if (!flaggedCells().length) { qfixClose(); toast('خلصت كل الخانات اللي عليها «؟»'); return; }
+  if (flagged(state.rows[it.ri], it.w, it.key)) { qfixPaint(); return; }
+  for (var k = 1; k <= n; k++) {
+    var j = (qfixI + k) % n, it2 = qfixList[j];
+    if (it2 && flagged(state.rows[it2.ri], it2.w, it2.key)) { qfixI = j; break; }
+  }
+  qfixPaint();
+}
 function openKeypad(rowIdx, weekIdx, key) {
   var row = state.rows[rowIdx];
   if (!row) return;
