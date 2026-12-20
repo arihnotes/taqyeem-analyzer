@@ -452,7 +452,11 @@ function bind() {
   $('#tbody').addEventListener('click', function (e) {
     var td = e.target.closest('td.v');
     if (!td) return;
-    openKeypad(parseInt(td.getAttribute('data-row'), 10), parseInt(td.getAttribute('data-w'), 10) || 0, td.getAttribute('data-key'));
+    var ri = parseInt(td.getAttribute('data-row'), 10), wi = parseInt(td.getAttribute('data-w'), 10) || 0, ky = td.getAttribute('data-key');
+    var row0 = state.rows[ri];
+    /* خانة عليها «؟» → تعبئة سريعة بالصورة والأزرار. خانة مقروءة → الكيباد للتعديل */
+    if (row0 && flagged(row0, wi, ky)) { openQfix(ri, wi, ky); return; }
+    openKeypad(ri, wi, ky);
   });
   $('#week-chips').addEventListener('click', function (e) {
     var b = e.target.closest('[data-w]');
@@ -517,6 +521,16 @@ function bind() {
     var bar = $('#restore-bar'); if (bar) bar.hidden = true;
     handleFile(pr.photo, { rows: pr.rows, startBand: pr.rows.length });
   });
+  if ($('#qfix')) {
+    $('#qfix-close').addEventListener('click', qfixClose);
+    $('#qfix-next').addEventListener('click', function () { qfixStep(1); });
+    $('#qfix-prev').addEventListener('click', function () { qfixStep(-1); });
+    $('#qfix-grid').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-qk]');
+      if (!b) return;
+      qfixSet(parseInt(b.getAttribute('data-qk'), 10) || 0);
+    });
+  }
   var rn = $('#restore-new');
   if (rn) rn.addEventListener('click', function () { var b = $('#btn-fix-all'); if (b) b.click(); });
 }
