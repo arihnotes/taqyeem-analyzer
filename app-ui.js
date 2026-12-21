@@ -453,10 +453,8 @@ function bind() {
     var td = e.target.closest('td.v');
     if (!td) return;
     var ri = parseInt(td.getAttribute('data-row'), 10), wi = parseInt(td.getAttribute('data-w'), 10) || 0, ky = td.getAttribute('data-key');
-    var row0 = state.rows[ri];
-    /* خانة عليها «؟» → تعبئة سريعة بالصورة والأزرار. خانة مقروءة → الكيباد للتعديل */
-    if (row0 && flagged(row0, wi, ky)) { openQfix(ri, wi, ky); return; }
-    openKeypad(ri, wi, ky);
+    /* أي خانة بتفتح صورة خط الإيد والأزرار: «؟» بتفتح قائمة المحتاجين للتأكيد، والمقروءة بتفتح عمودها */
+    openQfix(ri, wi, ky);
   });
   $('#week-chips').addEventListener('click', function (e) {
     var b = e.target.closest('[data-w]');
@@ -521,6 +519,20 @@ function bind() {
     var bar = $('#restore-bar'); if (bar) bar.hidden = true;
     handleFile(pr.photo, { rows: pr.rows, startBand: pr.rows.length });
   });
+  if ($('#conv-review')) {
+    $('#conv-review').addEventListener('click', function () {
+      var list = flaggedCells();
+      if (!list.length) { toast('مفيش خانة محتاجة تأكيد'); return; }
+      openQfix(list[0].ri, list[0].w, list[0].key);
+    });
+  }
+  if ($('#conv-print')) {
+    $('#conv-print').addEventListener('click', function () {
+      buildPrintSheet();
+      setTimeout(function () { window.print(); }, 120);
+    });
+  }
+  window.addEventListener('beforeprint', function () { try { buildPrintSheet(); } catch (e) {} });
   if ($('#qfix')) {
     $('#qfix-close').addEventListener('click', qfixClose);
     $('#qfix-next').addEventListener('click', function () { qfixStep(1); });
@@ -868,7 +880,7 @@ window.__readUrl = async function (url) {
     else if (id === 'pin') openPin();
     else if (id === 'log') openLog();
     else if (id === 'xls') exportXls();
-    else if (id === 'print') { logIt('طباعة / PDF'); setTimeout(function () { window.print(); }, 120); }
+    else if (id === 'print') { logIt('طباعة / PDF'); buildPrintSheet(); setTimeout(function () { window.print(); }, 120); }
     else if (id === 'hist') openHist();
     else if (id === 'about') openAbout();
   }
