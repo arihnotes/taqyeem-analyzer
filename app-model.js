@@ -824,12 +824,18 @@ function rowsToModel(parsed, plan, names) {
     var normN = function (t) { return String(t || '').replace(/[\s\u0640\u064B-\u0652]/g, ''); };
     var conflict = !!(ocrOk && listName && normN(ocrName) !== normN(listName));
     var finalName = ocrOk ? ocrName : (listName || ('طالب ' + (numVal || idx + 1)));   // مفيش اسم نصف مقروء
+    var rowId = p.id + '_' + idx;
+    if (window.__geoById && p.band && p.cells) {
+      try { window.__geoById[rowId] = { band: p.band, cells: p.cells, nameIdx: p.nameIdx }; } catch (e) {}
+    }
     return {
-      id: p.id + '_' + idx,
+      id: rowId,
       name: finalName,
       nameConflict: conflict,
       nameMissing: !finalName || /^طالب\s/.test(finalName),
       weeks: weeks,
+      /* هندسة الصف من نفس المسح: قصّة «؟» بتاخد منها عشان ما تحصلش إزاحة بين الصفوف */
+      geo: (p.band && p.cells) ? { band: p.band, cells: p.cells, nameIdx: p.nameIdx } : null,
       writtenWeeks: writtenWeeks,
       writtenMonth: writtenMonth,
       review: !!sameAll && weeks.length > 0
