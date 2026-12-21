@@ -489,7 +489,7 @@ function buildPrintSheet() {
   var ds = '';
   try { ds = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
   var h = '<div class="ps-head"><h1>كشف التقييمات</h1><div class="ps-meta">' +
-    (mon ? esc(mon) + ' · ' : '') + 'الأسبوع ' + weekLabel(state.week) + (ds ? ' · ' + ds : '') + '</div></div>';
+    (mon ? esc(mon) + ' · ' : '') + weekLabel(state.week) + (ds ? ' · ' + ds : '') + '</div></div>';
   if (tbl) {
     var t = tbl.cloneNode(true);
     var q = t.querySelectorAll('.qcur');
