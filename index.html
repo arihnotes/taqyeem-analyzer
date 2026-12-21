@@ -64,6 +64,35 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
 .scan-btn { background: linear-gradient(135deg, var(--primary), var(--primary-strong)); color: #fff; border: 0; border-radius: 14px; padding: 14px 16px; font: inherit; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .scan-btn svg { width: 22px; height: 22px; fill: currentColor; }
 .scan-hint { font-size: 13px; color: #4a5c58; margin: 2px 4px 10px; line-height: 1.5; }
+
+/* خطوة التحويل الظاهرة: من خط الإيد لخط كمبيوتر */
+#conv-card { border: 1px solid #2f7d74; }
+#conv-line { font-size: 15px; line-height: 1.7; margin: 6px 0 10px; color: #17403a; }
+#conv-line b { color: #1f5f58; }
+.conv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.conv-actions button { font: inherit; padding: 9px 14px; border-radius: 10px; border: 1px solid #2f7d74; background: #fff; color: #2f7d74; }
+#conv-print { background: #2f7d74; color: #fff; font-weight: 700; }
+/* ورقة الطباعة: مخفية على الشاشة، بتظهر لوحدها في الطباعة */
+#print-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body { background: #fff !important; }
+  body > *:not(#print-sheet) { display: none !important; }
+  #print-sheet { display: block; color: #000; }
+  #print-sheet .ps-head h1 { font-size: 18pt; margin: 0 0 4px; }
+  #print-sheet .ps-meta { font-size: 10pt; color: #333; margin-bottom: 10px; }
+  #print-sheet .ps-h2 { font-size: 12pt; margin: 14px 0 6px; }
+  #print-sheet table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  #print-sheet th, #print-sheet td { border: 1px solid #555; padding: 3px 4px; text-align: center; vertical-align: middle; }
+  #print-sheet th { background: #eef2f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print-sheet th span { display: block; font-size: 7.5pt; font-weight: 400; }
+  #print-sheet td.n, #print-sheet th.n { text-align: right; }
+  #print-sheet .ps-foot { margin-top: 10px; font-size: 8.5pt; color: #444; }
+  #print-sheet td.v.qcur { outline: none !important; }
+  #print-sheet thead { display: table-header-group; }
+  #print-sheet tr { page-break-inside: avoid; break-inside: avoid; }
+  #print-sheet .ps-h2 { page-break-after: avoid; }
+}
 </style>
 </head>
 <body>
@@ -167,6 +196,15 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
     </div>
   </div>
 
+  <div class="card" id="conv-card" hidden>
+    <h2><span>النسخة المطبوعة</span><span id="conv-info"></span></h2>
+    <p id="conv-line"></p>
+    <div class="conv-actions">
+      <button id="conv-review" type="button">راجع اللي محتاج تأكيد</button>
+      <button id="conv-print" type="button">اطبع / PDF</button>
+    </div>
+  </div>
+
   <div class="card" id="table-card" hidden>
     <h2><span>الأرقام المقروءة</span><span id="rows-info"></span></h2>
     <p class="print-warn" id="print-warn">لو الكشف مطبوع بخط كمبيوتر، راجع الأرقام بنفسك قبل ما تعتمد المتوسطات.</p>
@@ -191,7 +229,7 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
     الأرقام غير الواضحة لا تُحتسب، فلا يظهر متوسط مبني على رقم مُخمَّن.</div>
   </div>
   <div class="hint">تتم القراءة والحساب داخل التطبيق على جهازك — لا تُرفع أي صورة إلى الإنترنت.
-    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.20.4</b></span>
+    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.21.1</b></span>
   </div>
 </div>
 
@@ -320,5 +358,6 @@ window.__digitsReady = (async function () {
   <div id="tl-lock-msg" class="tl-hint" style="min-height:18px"></div>
 </div>
 
+<div id="print-sheet"></div>
 </body>
 </html>
