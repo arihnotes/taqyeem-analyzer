@@ -450,6 +450,57 @@ function flaggedCells() {
   });
   return out;
 }
+/* ===== خطوة التحويل الظاهرة: من خط الإيد لخط كمبيوتر ===== */
+function updateConvCard() {
+  var card = $('#conv-card'); if (!card) return;
+  var rows = state.rows || [];
+  if (!rows.length) { card.hidden = true; return; }
+  var nw = weekCount(), total = 0, fl = 0, weeks = 0;
+  rows.forEach(function (r) {
+    for (var w = 0; w < nw; w++) {
+      var wk = weekOf(r, w), any = false;
+      FIELDS.forEach(function (f) {
+        var v = wk && wk.values ? wk.values[f.key] : null;
+        if (flagged(r, w, f.key)) { total++; fl++; any = true; }
+        else if (v != null) { total++; any = true; }
+      });
+      if (any && w + 1 > weeks) weeks = w + 1;
+    }
+  });
+  card.hidden = false;
+  var inf = $('#conv-info'); if (inf) inf.textContent = total + ' رقم';
+  var line = $('#conv-line');
+  if (line) {
+    line.innerHTML = 'اتحوّل <b>' + (total - fl) + '</b> رقم من خط اليد لخط كمبيوتر' +
+      (weeks > 1 ? (' في ' + weeks + ' أسابيع') : '') + '. ' +
+      (fl ? ('و<b>' + fl + '</b> محتاجين تأكيدك — دوس على أي خانة تشوف خط الإيد الأصلي وتصلّحها بضغطة.') :
+            'مفيش خانة محتاجة تأكيد.') +
+      ' <span style="color:#4a6b64">تقدر تطبع النسخة المطبوعة أو تحفظها PDF من الزرار اللي تحت.</span>';
+  }
+  var rb = $('#conv-review'); if (rb) rb.hidden = !fl;
+}
+function buildPrintSheet() {
+  var box = $('#print-sheet'); if (!box) return;
+  var rows = state.rows || [];
+  if (!rows.length) { box.innerHTML = ''; return; }
+  var tbl = document.querySelector('#tbl'), avg = document.querySelector('#avg-table');
+  var monEl = document.querySelector('#mon-label');
+  var mon = monEl && monEl.value ? monEl.value.trim() : '';
+  var ds = '';
+  try { ds = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
+  var h = '<div class="ps-head"><h1>كشف التقييمات</h1><div class="ps-meta">' +
+    (mon ? esc(mon) + ' · ' : '') + 'الأسبوع ' + weekLabel(state.week) + (ds ? ' · ' + ds : '') + '</div></div>';
+  if (tbl) {
+    var t = tbl.cloneNode(true);
+    var q = t.querySelectorAll('.qcur');
+    for (var i = 0; i < q.length; i++) q[i].classList.remove('qcur');
+    h += t.outerHTML;
+  }
+  var avgCard = document.querySelector('#avg-card');
+  if (avg && avgCard && !avgCard.hidden) h += '<h2 class="ps-h2">المتوسطات</h2>' + avg.cloneNode(true).outerHTML;
+  h += '<div class="ps-foot">الأرقام دي اتحوّلت من خط اليد لخط كمبيوتر جوه التطبيق على الجهاز. الخانات اللي عليها «؟» لسه محتاجة تأكيد، ومش داخلة في المتوسط.</div>';
+  box.innerHTML = h;
+}
 function renderTyping() {
   var el = $('#todo-card');
   if (!el) return;
@@ -518,6 +569,7 @@ function render() {
   var foot = '';
   $('#avg-foot').innerHTML = foot;
   $('#avg-info').textContent = rows.length + ' طالب';
+  updateConvCard();
   renderMonths();
   /* أثناء العرض التدريجي (صف ورا صف) مش بنحفظ: ده عرض مؤقت مش نتيجة نهائية */
   if (window.__prog) return;
@@ -546,7 +598,7 @@ else document.addEventListener('DOMContentLoaded', bindTypingList);
 
 /* ---------- لوحة الأرقام ---------- */
 /* ---------- تعبئة سريعة للخانات اللي عليها «؟»: صورة الخانة + أزرار أرقام + تنقل ---------- */
-var qfixList = [], qfixI = 0;
+var qfixList = [], qfixI = 0, qfixMode = 'flag';
 function qfixCellIndex(ri, w, key) {
   var cm = window.__cellMap;
   if (!cm || !cm.rows || !cm.rows[ri]) return -1;
@@ -633,8 +685,21 @@ function qfixPaint() {
   var td = document.querySelector('#tbody td.v[data-row="' + it.ri + '"][data-w="' + it.w + '"][data-key="' + it.key + '"]');
   if (td) { td.classList.add('qcur'); try { td.scrollIntoView({ block: 'center' }); } catch (e) {} }
 }
+/* كل خانات عمود واحد — عشان تتنقل بينها وتطابقها مع خط الإيد */
+function columnCells(w, key) {
+  var lbl = (FIELDS.filter(function (f) { return f.key === key; })[0] || {}).label || '';
+  var out = [];
+  state.rows.forEach(function (r, ri) {
+    out.push({ ri: ri, w: w, key: key, label: lbl, name: cleanName(r.name) || ('طالب ' + (ri + 1)) });
+  });
+  return out;
+}
 function openQfix(rowIdx, weekIdx, key) {
-  qfixList = flaggedCells();
+  var row0 = state.rows[rowIdx];
+  if (!row0) return;
+  var isFlag = flagged(row0, weekIdx, key);
+  qfixMode = isFlag ? 'flag' : 'col';
+  qfixList = isFlag ? flaggedCells() : columnCells(weekIdx, key);
   qfixI = 0;
   for (var i = 0; i < qfixList.length; i++) {
     if (qfixList[i].ri === rowIdx && qfixList[i].w === weekIdx && qfixList[i].key === key) { qfixI = i; break; }
@@ -657,6 +722,7 @@ function qfixSet(v) {
   render();
   if (window.TQStore) window.TQStore.save(true);
   var n = qfixList.length;
+  if (qfixMode === 'col') { qfixI = (qfixI + 1) % n; qfixPaint(); return; }
   if (!flaggedCells().length) { qfixClose(); toast('خلصت كل الخانات اللي عليها «؟»'); return; }
   if (flagged(state.rows[it.ri], it.w, it.key)) { qfixPaint(); return; }
   for (var k = 1; k <= n; k++) {
