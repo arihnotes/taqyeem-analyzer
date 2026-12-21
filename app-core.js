@@ -1,3 +1,4 @@
+window.__geoById = window.__geoById || {};
 
 "use strict";
 var FIELDS = [
@@ -599,10 +600,27 @@ else document.addEventListener('DOMContentLoaded', bindTypingList);
 /* ---------- لوحة الأرقام ---------- */
 /* ---------- تعبئة سريعة للخانات اللي عليها «؟»: صورة الخانة + أزرار أرقام + تنقل ---------- */
 var qfixList = [], qfixI = 0, qfixMode = 'flag';
-function qfixCellIndex(ri, w, key) {
+function qfixRowGeo(ri) {
+  var st = state.rows[ri];
+  if (!st) return null;
+  var g = (window.__geoById && st.id) ? window.__geoById[st.id] : null;
+  if (g) return g;
+  if (st.geo) return st.geo;
   var cm = window.__cellMap;
-  if (!cm || !cm.rows || !cm.rows[ri]) return -1;
-  var row = cm.rows[ri];
+  if (!cm || !cm.rows || !cm.rows.length) return null;
+  /* خريطة الخانات فيها صفوف زيادة (عنوان الجدول وصف فاضي) — بنزاح بالمقدار ده عشان القصّة تطلع لصاحب الصف */
+  var off = cm.rows.length - state.rows.length;
+  if (off > 0 && cm.rows[ri + off]) return cm.rows[ri + off];
+  return cm.rows[ri] || null;
+}
+function qfixCellIndex(ri, w, key) {
+  var st = state.rows[ri];
+  var row = qfixRowGeo(ri);
+  if (!row) {
+    var cm0 = window.__cellMap;
+    row = (cm0 && cm0.rows) ? cm0.rows[ri] : null;
+  }
+  if (!row) return -1;
   if (!row.cells || row.nameIdx == null) return -1;
   var fi = -1;
   for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].key === key) fi = i;
@@ -617,8 +635,9 @@ function qfixPaint() {
   $('#qfix-where').innerHTML = '<bdi dir="rtl">' + esc(it.name) + '</bdi> · ' + weekLabel(it.w) + ' · ' + it.label;
   var cv = $('#qfix-cv'), cx = cv.getContext('2d');
   var cm = window.__cellMap, idx = qfixCellIndex(it.ri, it.w, it.key), drawn = false;
-  if (cm && idx >= 0) {
-    var row = cm.rows[it.ri], cell = row.cells[idx], band = row.band;
+  var geo = qfixRowGeo(it.ri);
+  if (cm && geo && idx >= 0) {
+    var row = geo, cell = row.cells[idx], band = row.band;
     /* قصّة جوه حدود الخانة: خطوط الجدول ما تبانش في الصورة المكبّرة */
     var x0 = Math.max(0, Math.round(cell.x0) + 12), x1 = Math.min(cm.cv.width, Math.round(cell.x1) - 12);
     var y0 = Math.max(0, Math.round(band.y0) + 7), y1 = Math.min(cm.cv.height, Math.round(band.y1) - 7);
