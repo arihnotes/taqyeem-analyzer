@@ -79,6 +79,8 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
   html, body { background: #fff !important; }
   body > *:not(#print-sheet) { display: none !important; }
   #print-sheet { display: block; color: #000; }
+  /* app.css بيخفي كل حاجة في الطباعة ما عدا كارت المتوسطات — بنرجّع ورقة الطباعة بالكامل */
+  #print-sheet, #print-sheet * { visibility: visible !important; }
   #print-sheet .ps-head h1 { font-size: 18pt; margin: 0 0 4px; }
   #print-sheet .ps-meta { font-size: 10pt; color: #333; margin-bottom: 10px; }
   #print-sheet .ps-h2 { font-size: 12pt; margin: 14px 0 6px; }
@@ -229,7 +231,7 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
     الأرقام غير الواضحة لا تُحتسب، فلا يظهر متوسط مبني على رقم مُخمَّن.</div>
   </div>
   <div class="hint">تتم القراءة والحساب داخل التطبيق على جهازك — لا تُرفع أي صورة إلى الإنترنت.
-    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.21.1</b></span>
+    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.21.2</b></span>
   </div>
 </div>
 
