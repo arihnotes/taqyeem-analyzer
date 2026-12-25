@@ -519,6 +519,28 @@ function bind() {
     var bar = $('#restore-bar'); if (bar) bar.hidden = true;
     handleFile(pr.photo, { rows: pr.rows, startBand: pr.rows.length });
   });
+  if ($('#conv-manual')) $('#conv-manual').addEventListener('click', openManual);
+  if ($('#manual')) {
+    $('#man-close').addEventListener('click', closeManual);
+    $('#man-tbody').addEventListener('click', function (e) {
+      var c = e.target.closest('.man-cell');
+      if (!c) return;
+      mpickOpen(parseInt(c.getAttribute('data-ri'), 10) || 0, parseInt(c.getAttribute('data-w'), 10) || 0, c.getAttribute('data-key'));
+    });
+    $('#mp-grid').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mv]');
+      if (!b) return;
+      mpickSet(b.getAttribute('data-mv'));
+    });
+    $('#mp-close').addEventListener('click', closeMpick);
+    var mi = $('#mp-input');
+    if (mi) {
+      mi.addEventListener('input', function () { var n = normDigits(mi.value); if (n !== mi.value) mi.value = n; });
+      mi.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mpickSet(mi.value); } });
+    }
+    if ($('#mp-ok')) $('#mp-ok').addEventListener('click', function () { mpickSet($('#mp-input').value); });
+    $('#mpick').addEventListener('click', function (e) { if (e.target === $('#mpick')) closeMpick(); });
+  }
   if ($('#conv-review')) {
     $('#conv-review').addEventListener('click', function () {
       var list = flaggedCells();
@@ -635,6 +657,7 @@ window.__readUrl = async function (url) {
     { id: 'pin', ic: '\uD83D\uDD12', label: 'قفل التطبيق (PIN)' },
     { id: 'log', ic: '\uD83D\uDD58', label: 'سجل العمليات' },
     { id: 'xls', ic: '\uD83D\uDCCA', label: 'تصدير Excel' },
+    { id: 'manual', ic: '\u2328\uFE0F', label: 'إدخال يدوي (نفس شكل الكشف)' },
     { id: 'print', ic: '\uD83D\uDDA8\uFE0F', label: 'طباعة / PDF بحجم A4' },
     { id: 'hist', ic: '\uD83D\uDDC2\uFE0F', label: 'سجل الكشوف السابقة' },
     { id: 'about', ic: '\u2139\uFE0F', label: 'عن التطبيق' }
@@ -881,6 +904,7 @@ window.__readUrl = async function (url) {
     else if (id === 'log') openLog();
     else if (id === 'xls') exportXls();
     else if (id === 'print') { logIt('طباعة / PDF'); buildPrintSheet(); setTimeout(function () { window.print(); }, 120); }
+    else if (id === 'manual') { setTimeout(openManual, 60); }
     else if (id === 'hist') openHist();
     else if (id === 'about') openAbout();
   }
