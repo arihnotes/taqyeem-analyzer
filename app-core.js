@@ -505,7 +505,7 @@ function buildPrintSheet() {
 /* ===== الإدخال اليدوي: نفس شكل الكشف (٥ أسابيع × ٤ خانات + مجموع + متوسط) ===== */
 function manCellHTML(ri, w, key) {
   var row = state.rows[ri], v = valOf(row, w, key);
-  var isQ = flagged(row, w, key) || v == null;
+  var isQ = v == null && flagged(row, w, key);
   var cls = 'man-cell' + (v == null ? (isQ ? ' q' : ' e') : '');
   var txt = v == null ? (isQ ? '؟' : '—') : String(v);
   return '<span class="' + cls + '" data-ri="' + ri + '" data-w="' + w + '" data-key="' + key + '">' + txt + '</span>';
