@@ -95,6 +95,41 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
   #print-sheet tr { page-break-inside: avoid; break-inside: avoid; }
   #print-sheet .ps-h2 { page-break-after: avoid; }
 }
+
+/* ===== الإدخال اليدوي: نفس شكل الكشف ===== */
+#manual { position: fixed; inset: 0; z-index: 85; background: rgba(12,26,24,.55); display: flex; align-items: flex-end; justify-content: center; }
+#manual[hidden] { display: none; }
+.man-box { width: 100%; max-width: 720px; max-height: 96vh; background: #fff; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; }
+.man-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #dbe7e3; font-size: 15px; color: #1f5f58; }
+.man-head b { flex: 1; }
+.man-head span { font-size: 12px; color: #7b8b86; }
+.man-head button { font: inherit; padding: 7px 12px; border-radius: 9px; border: 1px solid #2f7d74; background: #fff; color: #2f7d74; }
+.man-scroll { overflow: auto; padding: 6px 8px 10px; -webkit-overflow-scrolling: touch; }
+#man-tbl { border-collapse: collapse; font-size: 12px; }
+#man-tbl th, #man-tbl td { border: 1px solid #d7e4e0; padding: 4px 3px; text-align: center; white-space: nowrap; }
+#man-tbl thead th { background: #eef5f2; color: #1f5f58; font-size: 11px; position: sticky; top: 0; z-index: 2; }
+#man-tbl th.nm, #man-tbl td.nm { position: sticky; right: 0; background: #fff; text-align: right; font-weight: 700; min-width: 92px; max-width: 120px; white-space: normal; z-index: 1; }
+#man-tbl thead th.nm { z-index: 3; background: #eef5f2; }
+#man-tbl td.num, #man-tbl thead th.num { width: 26px; color: #7b8b86; }
+#man-tbl td.avg { font-weight: 800; color: #2f7d74; background: #f4faf7; }
+#man-tbl td.tot { background: #f7faf9; color: #4a6b64; font-weight: 700; }
+.man-cell { display: inline-block; min-width: 30px; padding: 5px 2px; border-radius: 7px; cursor: pointer; }
+.man-cell.q { color: #b26a00; background: #fff6e0; border: 1px dashed #eed9a6; font-weight: 800; }
+.man-cell.e { color: #9aa8a4; }
+.man-hint { margin: 0; padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); font-size: 12px; color: #6b7f7a; border-top: 1px solid #dbe7e3; }
+#mpick { position: fixed; inset: 0; z-index: 90; background: rgba(12,26,24,.45); display: flex; align-items: flex-end; justify-content: center; }
+#mpick[hidden] { display: none; }
+.mp-box { width: 100%; max-width: 460px; background: #fff; border-radius: 16px 16px 0 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
+.mp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; color: #1f5f58; }
+.mp-head span { flex: 1; }
+.mp-head button { font: inherit; padding: 6px 12px; border-radius: 9px; border: 1px solid #2f7d74; background: #fff; color: #2f7d74; }
+.mp-type { display: flex; gap: 8px; margin-bottom: 10px; }
+.mp-type input { flex: 1; font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfe0da; text-align: center; }
+.mp-type button { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid #2f7d74; background: #2f7d74; color: #fff; font-weight: 700; }
+.mp-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.mp-grid button { font: inherit; font-size: 19px; font-weight: 700; padding: 12px 0; border-radius: 12px; border: 1px solid #cfe0da; background: #f5f7f5; color: #17403a; }
+.mp-grid button.ok { background: #2f7d74; color: #fff; border-color: #2f7d74; }
+.mp-grid button.clr { grid-column: span 3; font-size: 15px; background: #fff; color: #a33; border-color: #e2b6b6; }
 </style>
 </head>
 <body>
@@ -203,6 +238,7 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
     <p id="conv-line"></p>
     <div class="conv-actions">
       <button id="conv-review" type="button">راجع اللي محتاج تأكيد</button>
+      <button id="conv-manual" type="button">إدخال يدوي</button>
       <button id="conv-print" type="button">اطبع / PDF</button>
     </div>
   </div>
@@ -231,7 +267,7 @@ td.v.qcur { outline: 3px solid #2f9e6b; outline-offset: -3px; }
     الأرقام غير الواضحة لا تُحتسب، فلا يظهر متوسط مبني على رقم مُخمَّن.</div>
   </div>
   <div class="hint">تتم القراءة والحساب داخل التطبيق على جهازك — لا تُرفع أي صورة إلى الإنترنت.
-    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.21.3</b></span>
+    <span id="app-ver" style="display:block;margin-top:6px;font-size:11px;color:#7b8b86">الإصدار <b id="app-ver-num">2026.12.26.1</b></span>
   </div>
 </div>
 
@@ -360,6 +396,26 @@ window.__digitsReady = (async function () {
   <div id="tl-lock-msg" class="tl-hint" style="min-height:18px"></div>
 </div>
 
+<div id="manual" hidden>
+  <div class="man-box">
+    <div class="man-head">
+      <b>إدخال يدوي</b><span id="man-info"></span>
+      <button id="man-close" type="button">إغلاق</button>
+    </div>
+    <div class="man-scroll"><table id="man-tbl"><thead id="man-thead"></thead><tbody id="man-tbody"></tbody></table></div>
+    <p class="man-hint">دوس على أي مربع واختار الرقم من القايمة. «؟» = محتاجة تأكيد، «—» = فاضية.</p>
+  </div>
+</div>
+<div id="mpick" hidden>
+  <div class="mp-box">
+    <div class="mp-head"><span id="mp-where"></span><button id="mp-close" type="button">إلغاء</button></div>
+    <div class="mp-type">
+      <input id="mp-input" inputmode="numeric" autocomplete="off" placeholder="أو اكتب الرقم: ٧ أو 7">
+      <button id="mp-ok" type="button">تم</button>
+    </div>
+    <div class="mp-grid" id="mp-grid"></div>
+  </div>
+</div>
 <div id="print-sheet"></div>
 </body>
 </html>
