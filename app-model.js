@@ -433,6 +433,18 @@ async function analyze(img, onStep, resume) {
       name = arabicName(nr.words) || String(nr.text || '').replace(/[^\u0621-\u064A\s]/g, '').trim();
       var nw = (nr.words || []).filter(function (x) { return x && x.text && /[\u0621-\u064A]/.test(x.text); });
       nameConf = nw.length ? Math.max.apply(null, nw.map(function (x) { return x.conf || 0; })) : 0;
+      /* اسم مكتوب بحروف إنجليزي: بنعيد القراءة بمحرك إنجليزي وناخد الأوضح */
+      if (!name || !/[\u0621-\u064A]/.test(name)) {
+        try {
+          var er = await ocrCell(cv, Math.max(0, nc.x0 - 6), b.y0, Math.min(w - 1, nc.x1), b.y1, 'eng', 6, '', 130, true);
+          var ewords = (er.words || []).filter(function (x) { return x && x.text && /[A-Za-z]/.test(x.text); });
+          var etext = ewords.map(function (x) { return x.text; }).join(' ').replace(/[^A-Za-z\s'.-]/g, '').trim();
+          if (etext && etext.length >= 3) {
+            name = etext;
+            nameConf = Math.max.apply(null, ewords.map(function (x) { return x.conf || 0; }));
+          }
+        } catch (e2) {}
+      }
     } catch (e) {}
     /* موديل الأرقام: يكمّل الخانات اللي tesseract ما قراهاش، ويقرا الصف كله لو باين إنه بخط الإيد */
     var mreads = [], handRow = false;
