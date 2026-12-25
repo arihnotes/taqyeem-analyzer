@@ -502,6 +502,96 @@ function buildPrintSheet() {
   h += '<div class="ps-foot">الأرقام دي اتحوّلت من خط اليد لخط كمبيوتر جوه التطبيق على الجهاز. الخانات اللي عليها «؟» لسه محتاجة تأكيد، ومش داخلة في المتوسط.</div>';
   box.innerHTML = h;
 }
+/* ===== الإدخال اليدوي: نفس شكل الكشف (٥ أسابيع × ٤ خانات + مجموع + متوسط) ===== */
+function manCellHTML(ri, w, key) {
+  var row = state.rows[ri], v = valOf(row, w, key);
+  var isQ = flagged(row, w, key) || v == null;
+  var cls = 'man-cell' + (v == null ? (isQ ? ' q' : ' e') : '');
+  var txt = v == null ? (isQ ? '؟' : '—') : String(v);
+  return '<span class="' + cls + '" data-ri="' + ri + '" data-w="' + w + '" data-key="' + key + '">' + txt + '</span>';
+}
+function renderManual() {
+  var thead = $('#man-thead'), tbody = $('#man-tbody');
+  if (!thead || !tbody) return;
+  var rows = state.rows || [];
+  if (!rows.length) { thead.innerHTML = ''; tbody.innerHTML = ''; var i0 = $('#man-info'); if (i0) i0.textContent = 'مفيش كشف'; return; }
+  var nw = weekCount();
+  var h1 = '<tr><th class="num" rowspan="2">#</th><th class="nm" rowspan="2">الاسم</th>';
+  var h2 = '<tr>';
+  for (var w = 0; w < nw; w++) {
+    h1 += '<th colspan="5">' + weekLabel(w) + '</th>';
+    FIELDS.forEach(function (f) { h2 += '<th>' + f.label + '<span style="display:block;font-weight:400;font-size:9px">من ' + f.max + '</span></th>'; });
+    h2 += '<th>مجموع<span style="display:block;font-weight:400;font-size:9px">من ٢٥</span></th>';
+  }
+  h1 += '<th rowspan="2">متوسط الشهر<span style="display:block;font-weight:400;font-size:9px">من ٢٥</span></th></tr>';
+  h2 += '</tr>';
+  thead.innerHTML = h1 + h2;
+  tbody.innerHTML = rows.map(function (r, ri) {
+    var cells = '';
+    for (var w2 = 0; w2 < nw; w2++) {
+      FIELDS.forEach(function (f) { cells += '<td>' + manCellHTML(ri, w2, f.key) + '</td>'; });
+      var t = weekTotal(r, w2);
+      cells += '<td class="tot">' + (t == null ? '—' : fmt(t)) + '</td>';
+    }
+    return '<tr><td class="num">' + (ri + 1) + '</td>' +
+      '<td class="nm" dir="auto"><bdi>' + esc(cleanName(r.name) || ('طالب ' + (ri + 1))) + '</bdi></td>' + cells +
+      '<td class="avg">' + fmt(monthAvg(r)) + '</td></tr>';
+  }).join('');
+  var inf = $('#man-info');
+  if (inf) {
+    var miss = 0;
+    rows.forEach(function (r, ri) { for (var w3 = 0; w3 < nw; w3++) FIELDS.forEach(function (f) { if (valOf(r, w3, f.key) == null) miss++; }); });
+    inf.textContent = rows.length + ' طالب · ' + (miss ? (miss + ' خانة محتاجة إدخال') : 'كل الخانات متملية');
+  }
+}
+function openManual() {
+  if (!state.rows || !state.rows.length) { toast('ارفعي صورة الكشف الأول'); return; }
+  renderManual();
+  $('#manual').hidden = false;
+}
+function closeManual() { var m = $('#manual'); if (m) m.hidden = true; closeMpick(); }
+var mpSel = null;
+function closeMpick() { var p = $('#mpick'); if (p) p.hidden = true; mpSel = null; }
+function mpickOpen(ri, w, key) {
+  var row = state.rows[ri]; if (!row) return;
+  var f = FIELDS.filter(function (x) { return x.key === key; })[0] || { label: '', max: 10 };
+  mpSel = { ri: ri, w: w, key: key, max: f.max };
+  var cur = valOf(row, w, key);
+  var where = $('#mp-where');
+  if (where) where.innerHTML = '<bdi dir="rtl">' + esc(cleanName(row.name) || ('طالب ' + (ri + 1))) + '</bdi> · ' + weekLabel(w) + ' · ' + f.label + ' (من ' + f.max + ')';
+  var g = $('#mp-grid');
+  if (g) {
+    var btns = [];
+    for (var v = 0; v <= f.max; v++) btns.push('<button type="button" data-mv="' + v + '"' + (v === cur ? ' class="ok"' : '') + '>' + v + '</button>');
+    btns.push('<button type="button" class="clr" data-mv="">مسح الخانة</button>');
+    g.innerHTML = btns.join('');
+  }
+  var mi = $('#mp-input'); if (mi) mi.value = '';
+  var p = $('#mpick'); if (p) p.hidden = false;
+}
+/* الأرقام بالعربي أو الإنجليزي: ٠١٢٣٤٥٦٧٨٩ و ۰۱۲۳۴۵۶۷۸۹ ← 0-9 */
+function normDigits(str) {
+  var out = '';
+  String(str == null ? '' : str).split('').forEach(function (ch) {
+    var c = ch.charCodeAt(0);
+    if (c >= 0x0660 && c <= 0x0669) out += String(c - 0x0660);
+    else if (c >= 0x06F0 && c <= 0x06F9) out += String(c - 0x06F0);
+    else if (c >= 48 && c <= 57) out += ch;
+  });
+  return out;
+}
+function mpickSet(raw) {
+  if (!mpSel) return;
+  var sel = mpSel;
+  var dg = normDigits(raw);
+  var v = (dg === '') ? null : parseInt(dg, 10);
+  setCell(sel.ri, sel.w, sel.key, v);
+  var row = state.rows[sel.ri], wk = weekOf(row, sel.w);
+  if (v == null) { wk.flag[sel.key] = true; delete state.edited[row.id + ':' + sel.w + ':' + sel.key]; }
+  closeMpick();
+  render();
+  renderManual();
+}
 function renderTyping() {
   var el = $('#todo-card');
   if (!el) return;
